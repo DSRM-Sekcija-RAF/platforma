@@ -1,0 +1,51 @@
+name: Zadatak
+description: Mali zadatak sa jasnim rezultatom i načinom provere.
+title: "[Zadatak] "
+body:
+  - type: dropdown
+    id: oblast
+    attributes:
+      label: Oblast
+      options:
+        - Zajednička osnova
+        - Komunikacija
+        - Materijali
+        - Dokumentacija i provera
+    validations:
+      required: true
+  - type: textarea
+    id: cilj
+    attributes:
+      label: Cilj i očekivano ponašanje
+      description: Šta treba da radi i kome to pomaže?
+    validations:
+      required: true
+  - type: textarea
+    id: obim
+    attributes:
+      label: Koraci i granice zadatka
+      description: Koji mali deo implementiramo i šta ostaje za kasnije?
+    validations:
+      required: true
+  - type: textarea
+    id: prihvatanje
+    attributes:
+      label: Kriterijumi prihvatanja i provera
+      description: Navedite proverljive rezultate i relevantan neuspešan slučaj.
+      placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: odgovornosti
+    attributes:
+      label: Nosilac, saradnici i pregledalac
+      description: Dodajte GitHub naloge kada su poznati i dodelite zadatak nosiocu.
+    validations:
+      required: true
+  - type: textarea
+    id: zavisnosti
+    attributes:
+      label: Zavisnosti i otvorena pitanja
+      description: Povežite druge zadatke i dogovore. Ako ih nema, napišite „Nema”.
+    validations:
+      required: true

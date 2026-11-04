@@ -35,6 +35,7 @@ Lokalni kostur aplikacije sa probnim podacima. Detalji i kriterijumi su u
 
 Ovo je okvir za dalju razradu i procenu, a ne spisak obaveza prve nedelje:
 
+- više zajednica u sistemu;
 - nalozi, članstvo i osnovna prava pristupa;
 - grupni tekstualni kanali i sačuvane poruke;
 - otpremanje, organizovanje u foldere i podfoldere i preuzimanje materijala;

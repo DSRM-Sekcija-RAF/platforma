@@ -63,6 +63,48 @@ detaljnu prioritizaciju; nisu svi automatski prihvaćeni niti odbačeni.
 Prve nedelje radimo lokalno. Kasnije koristimo fakultetski server i prolazimo
 kroz izbor, zakup i postavljanje na komercijalni server zajedno sa mentorom.
 Ciljni mesečni budžet za mali pilot je najviše 15–20 USD, uz proveru dodatnih
+
+## Poznata ograničenja MVP-a
+
+| Ograničenje | Posledica | Zaštita posle MVP-a |
+|---|---|---|
+| **Slušalac koji padne ponavlja se tek pri restartu** | do restarta posledica izostaje: npr. podaci obrisanog kanala ostaju, otpremanje ostaje nezavršeno, uklonjen član i dalje prima događaje kanala. Neuspeli događaji su vidljivi u `platform.event_publication` sa statusom `FAILED` | periodično ponovno slanje (`IncompleteEventPublications`) uz okidač po starosti |
+| **Završetak događaja nije u transakciji slušaoca** (Spring Modulith 2.1) | pad između posla slušaoca i oznake završetka znači ponovnu isporuku | idempotentni slušaoci (obavezni); prelazak na 2.2 |
+| **Ponovna upotreba refresh tokena se ne otkriva** | ukraden token se ne razlikuje od običnog nevažećeg | kolona `previous_refresh_token_hash` |
+| **Izmene i brisanja starijih poruka se ne nadoknađuju po `seq`** | posle prekida klijent vidi nove poruke i poslednju stranu; starije izmene tek pri sledećem učitavanju | posebni brojač izmena po kanalu |
+| **Obrisan blob je odmah nepovratan** | greškom obrisan materijal se ne može vratiti | period odlaganja pre brisanja |
+| **Resursi-prilozi ostaju posle brisanja poruke ili kanala** | materijal poslat samo u razgovoru postaje nedostupan kroz interfejs, a zauzima mesto (File ne čita `message.attachment`) | događaj `attachment.removed` i čišćenje |
+| **Nema prenosa vlasništva** | Vlasnik ne može da napusti zajednicu | radnja prenosa |
+| **Prisustvo i brojači ograničenja brzine se gube pri restartu** | kratko pogrešno „van mreže"; ograničenja kreću od nule | deljeno stanje kod više instanci |
+| **Jedna instanca** | restart ili pad prekida uslugu dok se aplikacija ne podigne | više instanci (§13) |
+| **Podaci su na jednom serveru** | gubitak servera znači gubitak podataka | replika baze |
+
+---
+
+## Posle MVP-a
+
+Model i arhitektura rastu **samo dodavanjem**: nijedna postojeća tabela, kolona, modul ni granica se ne preimenuje.
+
+| Funkcija ili potreba | Okidač | Šta se dodaje |
+|---|---|---|
+| Više instanci aplikacije | stress test pokazuje da jedna instanca ne pokriva korisnike, ili je potrebna dostupnost tokom izdanja | magistrala između instanci (Redis ili NATS; izbor merenjem), deljeno stanje za prisustvo i ograničenja, isključen `republish-on-restart` u korist koordinisanog ponovnog slanja, `platform.job` i `scheduler_lock` |
+| Metrike i alarmi | stvarni korisnici | Prometheus, Grafana, Alertmanager; alarmi po SLO-u iz §10.2 i za starost reda u `event_publication` |
+| Pouzdano ponovno slanje | neuspeli događaji u praksi | periodično ponovno slanje kroz `IncompleteEventPublications` |
+| Spring Modulith 2.2 | izlazak GA verzije | završetak događaja u transakciji slušaoca |
+| Pretraga | zahtev korisnika | `message.search` (`tsvector`) i GIN indeks; trigram indeks na `resource.name`; spajanje rezultata u API sloju |
+| Glas i video | odluka da pozivi uđu u obim | šema `voice` (`call`, `call_participant`), medijski server (SFU) |
+| Obaveštenja | push ili email | šema `notification` (`activity`, `push_subscription`, `delivery`); slušalac `message.posted`, `member.joined`, `resource.created` |
+| Verzije fajlova | zahtev korisnika | redovi `resource_version` 2, 3…; kolone `restored_from_id`, `note` |
+| Korpa | zahtev korisnika | `deleted_at`, `deleted_by` na `resource` i `folder`; brisanje blob-a sa odlaganjem |
+| Odgovori, diskusije, pominjanja | zahtev korisnika | `reply_to_id`, `thread_id`, tabele `thread`, `mention`; `username` na profilu |
+| Privatni razgovori | zahtev korisnika | `direct_conversation`, `direct_participant`; poruke rade preko `channel_state` |
+| Prilagođene uloge, dozvole po kanalu i folderu | zahtev korisnika | novi redovi u `role`, kolone `position`, `color`; tabele `permission_overwrite`, `folder_access` |
+| Prenos vlasništva | zahtev korisnika | radnja u Guild modulu |
+| Potvrda emaila, nova lozinka | otvaranje registracije van poziva | `one_time_token`; `email_verified_at` |
+| Mobilni klijent | zahtev korisnika | isti REST i WebSocket API |
+| Replika baze | potrebna zaštita podataka od gubitka servera | PostgreSQL replika |
+| Drugo skladište fajlova | veći kapacitet, drugi dobavljač ili zahtev operatera | nova implementacija `BlobStore`-a koja prolazi ugovorni test; prenos objekata po ključu (ključevi se ne menjaju) |
+
 troškova. Dobavljač još nije izabran.
 
 DSRM u početku pratimo kroz kratke zapise odluka, iskustava i provera.

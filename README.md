@@ -20,6 +20,7 @@ okruženja. Kada to proradi, ovde treba dodati provereno uputstvo za pokretanje.
 3. Zapišite izbor tehnologija u [dogovore i odluke](docs/odluke.md).
 4. Dogovorite nosioce zadataka prema [načinu rada timova](docs/nacin-rada.md).
 5. Izmene predajte prema [uputstvu za doprinos](CONTRIBUTING.md).
+6. Specifikacija [arhitekture](docs/MVP_arhitektura.md)
 
 ## Struktura
 

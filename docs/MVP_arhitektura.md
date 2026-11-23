@@ -1,0 +1,1774 @@
+# Arhitektura MVP-a: objedinjeni dokument
+
+> **Status:** arhitekturni predlog za tim, ne opis implementiranog sistema.
+> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`).
+> Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
+
+## Sadržaj
+
+0. [O dokumentu](#0-o-dokumentu)
+1. [Pregled arhitekture](#1-pregled-arhitekture)
+2. [Arhitekturne strategije](#2-arhitekturne-strategije)
+3. [Infrastruktura van aplikacije](#3-infrastruktura-van-aplikacije)
+4. [Struktura aplikacije](#4-struktura-aplikacije)
+5. [Događaji i konzistentnost](#5-događaji-i-konzistentnost)
+6. [Model podataka](#6-model-podataka)
+7. [Detaljan dizajn modula](#7-detaljan-dizajn-modula)
+8. [Interfejsi](#8-interfejsi)
+9. [Obrada grešaka](#9-obrada-grešaka)
+10. [Provera arhitekture i performansi](#10-provera-arhitekture-i-performansi)
+11. [Poznata ograničenja MVP-a](#11-poznata-ograničenja-mvp-a)
+12. [Dnevnik odluka](#12-dnevnik-odluka)
+13. [Posle MVP-a](#13-posle-mvp-a)
+
+---
+
+## 0. O dokumentu
+
+### 0.1. Svrha i čitalac
+
+Dokument opisuje arhitekturu prve verzije sistema: **šta** se gradi, **zašto** baš tako i **kako** delovi rade zajedno. Namenjen je timu koji implementira sistem i novim članovima tima.
+
+### 0.2. Obim MVP-a
+
+MVP (Minimum Viable Product, najmanji upotrebljiv proizvod) obuhvata:
+
+- nalozi, prijava, sesije po uređaju;
+- više zajednica u sistemu; korisnik je član više zajednica jednim nalogom;
+- članstvo preko pozivnog linka i tri fiksne uloge (Vlasnik, Administrator, Član);
+- tekstualni kanali sa trajnom istorijom, izmenom i brisanjem poruka;
+- prilozi u porukama kao veza ka materijalima;
+- praćenje nepročitanog (oznaka po kanalu);
+- prisustvo (ko je na mreži);
+- folderi i podfolderi sa materijalima; otpremanje i preuzimanje fajlova.
+
+**Van obima MVP-a:** glas i video, pretraga, obaveštenja, mobilni i desktop klijent, više instanci aplikacije, Redis, replika baze, pozadinski poslovi, metrike i alarmi, verzije fajlova, korpa, prilagođene uloge, privatni razgovori. Šta ih vraća u obim: §13.
+
+### 0.3. Konvencije
+
+- **(predlog)** označava detalj koji nije izričito odlučen; implementacija ga sme promeniti bez izmene arhitekture.
+- Imena u kodu, bazi i API-ju (Application Programming Interface, programski interfejs) su na engleskom (`message.posted`, `channel_state`); opis je na srpskom.
+- Reference oblika §5.3 upućuju na poglavlja ovog dokumenta.
+
+### 0.4. Pojmovnik
+
+| Pojam | Značenje |
+|---|---|
+| **Zajednica** (guild) | grupa korisnika sa kanalima, folderima i ulogama; kao „server" u Discord-u |
+| **Modul** | deo aplikacije sa sopstvenim podacima, pravilima i javnim API-jem |
+| **Šema** | imenovana grupa tabela u istoj PostgreSQL bazi; jedna po modulu |
+| **Događaj** | zapis „ovo se desilo" koji jedan modul objavljuje, a drugi reaguju |
+| **Slušalac** (listener) | kod koji reaguje na događaj |
+| **Outbox** | tabela u koju se događaj upisuje u istoj transakciji kao podatak (§5) |
+| **`seq`** | redni broj poruke u kanalu: 1, 2, 3… bez rupa |
+| **Resurs** | materijal kako ga vidi korisnik („Predavanje 3.pdf") |
+| **Blob** | sam sadržaj fajla (bajtovi), imenovan po SHA-256 hešu |
+| **Skladište fajlova** | sistem koji čuva blob-ove; aplikacija ga vidi samo kroz interfejs `BlobStore` (§3.4) |
+| **`BlobStore`** | interfejs File modula prema skladištu fajlova; implementacija je zamenljiva |
+| **Ugovor skladišta** | spisak sposobnosti U1–U9 koje svaka implementacija `BlobStore`-a mora da ispuni (§3.4) |
+| **Potpisan URL** | privremena adresa sa potpisom kojom pregledač direktno piše ili čita jedan objekat u skladištu fajlova, bez prolaska bajtova kroz aplikaciju |
+| **S3** | Amazon Simple Storage Service; de facto standardni API objektnih skladišta, koji podržavaju i alati otvorenog koda (npr. Garage). Ovde samo jedna moguća implementacija skladišta |
+| **Pretplata** | prijava WebSocket konekcije na događaje jednog kanala |
+| **Idempotentno** | dvostruko izvršavanje daje isti rezultat kao jednostruko |
+
+---
+
+## 1. Pregled arhitekture
+
+**Jedna aplikacija (modularni monolit) na jednom serveru, iza reverse proxy-ja, sa jednom PostgreSQL bazom podeljenom na šeme po modulu i skladištem fajlova iza interfejsa `BlobStore`.**
+
+Na serveru rade četiri kontejnera: proxy, aplikacija, PostgreSQL i skladište fajlova. Referentna implementacija skladišta za MVP je Garage (S3-kompatibilno), ali aplikacija od nje ne zavisi (§3.4). Klijent je web pregledač.
+
+```
+Pregledač ──HTTPS/WSS──> Reverse proxy ──> Aplikacija (modularni monolit)
+    │                                        ├─> PostgreSQL (šeme po modulu)
+    │                                        └─> BlobStore (interfejs) ──> implementacija
+    │                                                                        │
+    └──── direktan prenos fajlova (potpisan URL) ────────────────> Skladište fajlova
+                                                                   (ref.: Garage, S3)
+```
+
+| Oblast | Izbor |
+|---|---|
+| Organizacija backend-a | modularni monolit, jedna instanca |
+| Jezik i radni okvir | Kotlin, Spring Boot 4.1, Spring Modulith 2.1.x |
+| Ulaz | Caddy ili Nginx kao reverse proxy |
+| Trajni podaci | jedna PostgreSQL baza, šema po modulu |
+| Fajlovi | skladište fajlova iza interfejsa `BlobStore`; direktan prenos potpisanim URL-ovima; referentna implementacija Garage (S3) |
+| Komunikacija modula | sinhroni pozivi javnog API-ja + događaji kroz transakcioni outbox |
+| Real-time | WebSocket u istoj instanci |
+| Konkurentnost | Spring runtime, transakcije, ograničenja baze, atomski SQL |
+| Pozadinski poslovi | nema |
+| Nadzor | logovi kontejnera i provera zdravlja |
+
+---
+
+## 2. Arhitekturne strategije
+
+### 2.1. Modularni monolit
+
+Modularni monolit je **jedan program i jedan proces, iznutra podeljen na module sa strogim granicama**, kao da su odvojeni servisi.
+
+| Alternativa | Zašto nije izabrana |
+|---|---|
+| Običan monolit (sve zove sve) | brzo postaje nepregledan; timovi stalno menjaju isti kod; kasnije ga je skoro nemoguće podeliti |
+| Mikroservisi (~8 servisa) | 8 deploy-a, mrežni pozivi, distribuirane transakcije, nadzor po servisu. Za tim od ~9 ljudi, 400–550 radnih sati i budžet od 15–20 USD mesečno to nije izvodljivo |
+| **Modularni monolit** (izabrano) | isti moduli i granice kao kod mikroservisa, po ceni monolita. Modul se kasnije može izdvojiti bez prepisivanja, jer već komunicira samo preko javnog API-ja i događaja |
+
+Granice se proveravaju automatski u build-u (Spring Modulith i ArchUnit, §10.1), a ne samo dogovorom.
+
+### 2.2. Centralizacija
+
+**Izbor: centralizovan aplikacioni sloj.** Svi moduli rade u jednom procesu, na jednoj instanci, sa jednom bazom.
+
+- **Prednosti:** jednostavan deployment i održavanje, nema mrežnih poziva među modulima, sve izmene jedne operacije staju u jednu transakciju.
+- **Cena:** instanca je jedna tačka otkaza. Prihvatamo to za MVP; restart ne gubi podatke ni događaje (§5.3).
+- **Šta vraća više instanci:** stvaran broj korisnika koji jedna instanca ne opslužuje (izmeren stress testom, §10.2) ili zahtev za dostupnošću tokom izdanja. Tada dolaze magistrala između instanci i deljeno stanje za WebSocket i prisustvo (§13).
+
+Skladište fajlova je zaseban proces, ali to ne čini aplikaciju distribuiranom: aplikacija samo izdaje dozvole i proverava rezultat, bez obzira na implementaciju.
+
+### 2.3. Konkurentnost
+
+**Izbor: standardna konkurentna obrada zahteva u Spring Boot-u; ispravnost podataka čuva PostgreSQL.** Nema posebne infrastrukture za distribuirano izvršavanje.
+
+| Mehanizam | Kada | Primer |
+|---|---|---|
+| Transakcija | više upisa mora uspeti ili propasti zajedno | poruka + `seq` + prilozi + događaj |
+| Ograničenja baze (`UNIQUE`, FK — strani ključ) | sprečavanje duplikata i neispravnih veza | `UNIQUE (author_id, client_id)` hvata ponovljeno slanje |
+| Atomski SQL | brojač ili zauzimanje pod konkurencijom | `last_seq = last_seq + 1 … RETURNING` |
+| Uslovni `UPDATE` | samo jedan od konkurentnih zahteva sme da uspe | obnova refresh tokena |
+| `INSERT … ON CONFLICT` | upis koji je bezbedan za ponavljanje | nov blob, `read_state` |
+
+Optimističko zaključavanje (kolona `version`) se ne koristi: istovremene izmene istog reda su retke, a brisanje je trajno.
+
+Real-time modul koristi Kotlin korutine (lake niti) za WebSocket konekcije; spor klijent ne blokira ostale (§7.5).
+
+### 2.4. Kontrola toka
+
+**Izbor: orkestracija za sinhroni deo, događaji za posledice u drugim modulima.**
+
+- Svaka poslovna operacija ima svoj servis (application service) koji određuje redosled koraka: provera dozvole, validacija, transakcija.
+- Ono što **drugi** modul treba da uradi kao posledicu (dostava preko WebSocket-a, brisanje podataka obrisanog kanala, verifikacija otpremanja) ide događajem kroz outbox (§5).
+- Sinhroni poziv drugog modula je dozvoljen samo kad je odgovor potreban za odluku (dozvola, validacija priloga).
+
+Primer: slanje poruke.
+
+```
+SendMessageService
+  1. Guild.resolve(user, guild, write)        → nema prava: 403
+  2. validacija tela i priloga (File.authorize_attach)
+  3. BEGIN
+       uzmi seq → INSERT message → INSERT attachment
+       objavi message.posted  (upis u platform.event_publication)
+     COMMIT
+  4. 201 klijentu
+  5. posle commit-a: Real-time prima message.posted → šalje pretplaćenim konekcijama
+```
+
+Trajnost poruke ne zavisi od dostave. Ako dostava izostane, klijent nadoknađuje po `seq` (§7.3).
+
+---
+
+## 3. Infrastruktura van aplikacije
+
+### 3.1. Klijent
+
+- Web aplikacija u pregledaču. Mobilni i desktop klijent su posle MVP-a; koristiće isti API.
+- Tema (svetla/tamna) i jezik se čuvaju u pregledaču, ne u bazi.
+
+### 3.2. Reverse proxy (Caddy ili Nginx)
+
+Jedina ulazna tačka sa interneta.
+
+- završava TLS (Transport Layer Security, šifrovanje veze); Caddy sam obnavlja sertifikate;
+- služi statički frontend;
+- prosleđuje `/api` aplikaciji i `/ws` kao WebSocket (nadogradnja veze);
+- na mestu je gde će se kasnije prebacivati saobraćaj između instanci.
+
+**Zašto ne API gateway:** u monolitu nema više servisa među kojima bi gateway birao. TLS i rutiranje radi proxy; provera tokena i ograničenje brzine su u aplikaciji.
+
+### 3.3. PostgreSQL
+
+- Čuva sve trajne podatke osim sadržaja fajlova.
+- **Jedna baza**, jer outbox traži da podatak i događaj budu upisani u istoj transakciji (§5).
+- **Šema po modulu:** `auth`, `users`, `guild`, `message`, `file`, `platform`. Modul čita i piše samo svoju šemu; kad se izdvoji, šema se seli u posebnu bazu bez raspetljavanja tabela.
+- Potrebna je verzija 15 ili novija (`UNIQUE NULLS NOT DISTINCT`, §6.7).
+
+### 3.4. Skladište fajlova
+
+Sadržaj fajlova (blob-ovi) čuva se van baze, u skladištu fajlova. Aplikacija ne zna koje je skladište u pitanju: File modul ga koristi samo kroz interfejs `BlobStore` (§7.4). Poglavlje opisuje **šta** skladište mora da ume (ugovor), zatim **čime** se to ostvaruje u MVP-u.
+
+#### Ugovor: šta svaka implementacija mora da obezbedi
+
+| # | Sposobnost | Zašto je aplikaciji potrebna |
+|---|---|---|
+| U1 | **Objekti po ključu**: ravan prostor ključeva sa prefiksima (`staging/<upload_id>` za otpremanje u toku, `files/<sha256>` za verifikovan sadržaj) | raspored ključeva iz §7.4 |
+| U2 | **Potpisan URL za upis**: privremen, za jedan ključ, ograničen na najavljenu veličinu | pregledač otprema direktno; aplikacija ne prenosi bajtove |
+| U3 | **Potpisan URL za čitanje** sa zaglavljima koja zadaje aplikacija (`Content-Disposition`, `Content-Type`) | ključ je heš, pa ime i tip dolaze iz potpisa |
+| U4 | **Atomičan upis, čitanje posle upisa**: objekat je vidljiv ceo ili nikako; `stat` odmah posle upisa vidi objekat | verifikacija ne sme da pročita poluupisan fajl |
+| U5 | **Rad sa servera**: `stat`, `open` (čitanje toka), `copy`, `delete` | verifikacija heša, prelazak iz `staging/` u `files/`, brisanje |
+| U6 | **Istek po prefiksu**: objekti pod `staging/` se sami brišu posle zadatog roka (1 dan) | aplikacija nema pozadinske poslove; nezavršena otpremanja ne smeju da ostanu zauvek |
+| U7 | **Poseban domen** `blob.<domen>` sa zaglavljima `X-Content-Type-Options: nosniff` i `Content-Disposition: attachment` | otpremljen HTML ili SVG ne može da izvrši skriptu u kontekstu aplikacije (XSS — Cross-Site Scripting, ubacivanje tuđe skripte u stranicu) |
+| U8 | **CORS** (Cross-Origin Resource Sharing, dozvola pregledaču da sa stranice aplikacije šalje zahteve drugom domenu) za domen aplikacije | pregledač otprema direktno na `blob.<domen>` |
+| U9 | **Provera zdravlja i tipizirane greške** (`StorageUnavailable`, `StorageFull`, `NotFound`) | 503/507 iz §9 ne zavise od implementacije |
+
+U6–U8 su podešavanja skladišta, ne pozivi po zahtevu: implementacija ih postavlja metodom `provision` pri startu (idempotentno) ili ih dokumentuje kao korak instalacije. Implementacija kojoj neka sposobnost nedostaje mora je sama nadomestiti pre izbora; File modul se zbog nje ne menja.
+
+#### Implementacije
+
+| Implementacija | Uloga | Napomena |
+|---|---|---|
+| **`S3BlobStore` nad Garage-om** | referentna za MVP | vidi niže |
+| `S3BlobStore` nad drugim S3-kompatibilnim skladištem (npr. SeaweedFS, AWS S3) | zamena bez izmene koda | menjaju se adresa i ključevi pristupa; proveriti da su U6–U8 podržani |
+| `InMemoryBlobStore` | testovi modula | simulira potpisane URL-ove; prolazi isti ugovorni test (§10.1) |
+| druga skladišta (npr. lokalni disk iza servisa koji proverava potpis) | moguća | nova klasa koja ispunjava U1–U9; ostatak aplikacije se ne menja |
+
+#### Referentna implementacija: Garage (S3)
+
+Garage je S3-kompatibilno skladište otvorenog koda: lagano, radi kao jedan čvor na istom serveru, a kasnije može u više čvorova. `S3BlobStore` koristi AWS SDK za Kotlin/Java; prelazak na drugo S3-kompatibilno skladište je promena adrese, ne koda.
+
+| Ugovor | Kako ga ostvaruje Garage |
+|---|---|
+| U1, U4, U5 | bucket sa ključevima; `PutObject` je atomičan; `HeadObject`, `GetObject`, `CopyObject`, `DeleteObject` |
+| U2, U3 | S3 presigned `PUT` (sa `Content-Length`) i `GET` (sa `response-content-disposition`, `response-content-type`) |
+| U6 | pravilo životnog veka bucket-a: `Expiration` sa `Filter.Prefix = staging/`. Garage izvršava pravila jednom dnevno u ponoć UTC, pa nezavršen staging objekat živi 1–2 dana |
+| U7 | poseban domen ispred Garage-a; `Content-Disposition` dolazi iz potpisa, `nosniff` dodaje proxy (predlog) |
+| U8 | `PutBucketCors` na bucket-u |
+
+### 3.5. Nadzor
+
+- Aplikacija piše logove u standardni izlaz; čitaju se kroz logove kontejnera.
+- Provera zdravlja: `/actuator/health` (Spring Boot Actuator) javlja da li rade aplikacija, baza i skladište fajlova (`BlobStore.health`).
+- Metrike, grafici i alarmi su posle MVP-a: za pilot je dovoljno znati da li sistem radi i šta je pošlo naopako.
+
+---
+
+## 4. Struktura aplikacije
+
+### 4.1. Moduli
+
+Svaki modul je **vlasnik** svojih podataka i pravila. Drugi ga koriste samo preko javnog API-ja ili događaja.
+
+| Modul | Odgovornost | Šema |
+|---|---|---|
+| **API sloj** | REST ulaz, provera tokena, ograničenje brzine, mapiranje grešaka u HTTP | — |
+| **Auth** | nalozi, prijava, JWT, sesije, opoziv | `auth` |
+| **Users** | profil (ime za prikaz); jedan nalog za više zajednica | `users` |
+| **Guild** | zajednice, kanali, članstvo, uloge i dozvole, pozivi | `guild` |
+| **Message** | poruke, prilozi, nepročitano | `message` |
+| **File** | otpremanje, preuzimanje, folderi, resursi, BlobStore | `file` |
+| **Real-time** | WebSocket konekcije, pretplate, dostava događaja, prisustvo | — (stanje u memoriji) |
+| **Platform** | outbox (Spring Modulith registar događaja) | `platform` |
+
+Guild, Users i Auth su **zajednički** moduli: koriste ih i File i Message. Zato tim njihov javni API dogovara prvi.
+
+### 4.2. Pravila granica
+
+1. Modul zove samo **javni API** drugog modula, nikad njegove unutrašnje klase.
+2. Modul čita i piše **samo svoju šemu**. Strani ključ postoji samo unutar šeme; reference preko šema su id-evi bez FK (§6.9).
+3. Sinhroni poziv drugog modula samo kad je odgovor **potreban za odluku** (dozvola, validacija). Sve ostalo ide događajem.
+4. Unutrašnji API prima `guild_id` i `user_id` **eksplicitno**; ne čita kontekst HTTP zahteva.
+5. Greške unutrašnjih API-ja su tipizirane (`Forbidden`, `NotFound`, `Invalid`…); u HTTP kodove ih mapira samo API sloj (§9.2).
+6. Slanje i izmena podataka ide kroz REST; WebSocket samo dostavlja.
+7. Sadržaj fajla ide direktno između klijenta i skladišta fajlova. Skladište poznaje samo File modul, i to samo kroz `BlobStore`.
+
+### 4.3. Graf zavisnosti
+
+Graf poziva mora biti acikličan.
+
+| Pozivalac | Dozvoljeni pozivi |
+|---|---|
+| Auth | — |
+| Users | — |
+| Guild | `Users.get_profiles` |
+| Message | `Users.get_profiles`; `Guild.resolve`, `Guild.get_channel`; `File.authorize_attach`, `File.describe` |
+| File | `Users.get_profiles`; `Guild.resolve` |
+| Real-time | `Auth.verify_access`; `Guild.resolve`, `Guild.get_channel`, `Guild.list_members`, `Guild.list_user_guilds`; `Message.last_seq` |
+| API sloj | `Auth.verify_access` |
+
+**Message → File** je jedina zavisnost između dva sadržajna modula: prilog se mora proveriti pre upisa poruke. File ne zove Message; brisanje poruka i priloga ide događajem.
+
+Svaki modul sam dopunjuje odgovor imenima autora (`Users.get_profiles`); nema posebnog sloja koji spaja odgovore.
+
+### 4.4. Raspored koda
+
+Spring Modulith tretira svaki paket direktno ispod osnovnog paketa aplikacije kao modul. Javni API je osnovni paket modula; podpaket `internal` je privatan.
+
+```
+app/
+  auth/            ← javni API (servisi, DTO-ovi, događaji)
+    internal/      ← privatno; pristup spolja obara build
+  users/
+  guild/
+  message/
+  file/
+    internal/blob/ ← BlobStore interfejs; implementacije u s3/ i memory/
+  realtime/
+  platform/
+src/main/resources/db/migration/
+  auth/ users/ guild/ message/ file/ platform/   ← Flyway migracije po šemi (predlog)
+```
+
+Svaki modul ima svoje migracije; Flyway (alat za verzionisane migracije baze) ih primenjuje redom.
+
+---
+
+## 5. Događaji i konzistentnost
+
+### 5.1. Zašto događaji
+
+Message upiše poruku; Real-time treba da je pošalje povezanim članovima. Da Message direktno zove Real-time:
+
+- Message bi zavisio od Real-time-a i od svakog sledećeg modula koji želi da zna za poruke;
+- greška u dostavi mogla bi da obori upis poruke.
+
+Sa događajem Message samo objavi `message.posted`; ko sluša, reaguje. Novi slušalac (npr. obaveštenja posle MVP-a) ne menja Message.
+
+### 5.2. Mehanizam: Spring Modulith registar događaja
+
+Transakcioni outbox ostvaruje **Event Publication Registry** iz Spring Modulith-a (`spring-modulith-starter-jdbc`). Ne pišemo sopstveni outbox.
+
+```
+@Transactional servis modula
+  ├─ upis podataka u svoju šemu
+  └─ events.publishEvent(MessagePosted(...))
+        └─ registar upisuje po JEDAN red u platform.event_publication
+           ZA SVAKOG slušaoca, u ISTOJ transakciji
+COMMIT
+  └─ posle commit-a registar poziva svakog slušaoca (@ApplicationModuleListener):
+       asinhrono, u sopstvenoj transakciji
+       ├─ uspeh  → red se briše (completion-mode: delete)
+       └─ greška → red ostaje, status FAILED
+Start aplikacije
+  └─ svi nezavršeni redovi se ponovo isporučuju
+```
+
+Stanja reda: `PUBLISHED` (upisan, čeka) → `PROCESSING` (slušalac radi; broj pokušaja se uvećava) → `COMPLETED` (u našoj konfiguraciji red se briše) ili `FAILED`.
+
+`@ApplicationModuleListener` je `@TransactionalEventListener` koji se izvršava posle commit-a, asinhrono i u novoj transakciji. Zato:
+
+- slanje poruke nikad ne čeka slušaoce;
+- greška slušaoca ne poništava izvornu promenu;
+- slušalac koji sam menja podatke ima sopstvenu transakciju.
+
+### 5.3. Garancije konzistentnosti
+
+| Garancija | Kako se ostvaruje |
+|---|---|
+| **Događaj postoji ako i samo ako je promena commit-ovana** | red u `event_publication` je deo iste transakcije; rollback briše oba |
+| **Događaj se ne gubi pri padu** | nezavršen red ostaje u bazi; pri startu se ponovo isporučuje (`republish-outstanding-events-on-restart: true`) |
+| **Isporuka je „bar jednom"** | posledica gornjeg: slušalac može dobiti isti događaj dva puta |
+| **Slušaoci su idempotentni** | obavezno, ne opciono (vidi niže) |
+| **Pad jednog slušaoca ne utiče na druge** | jedan red po slušaocu; ponavlja se samo njegov |
+| **Trajno stanje ne zavisi od WebSocket-a** | dostava je slušalac kao svaki drugi; propušteno se nadoknađuje po `seq` |
+
+**Zašto je idempotentnost obavezna u verziji 2.1.** Slušalac radi u svojoj transakciji, a oznaka završetka se upisuje posle nje. Ako aplikacija padne između, posao slušaoca je commit-ovan, a red nije završen; pri restartu se isporučuje ponovo. (Verzija 2.2 ovo spaja u istu transakciju; prelazak je planiran posle njenog izdanja, §12.)
+
+Način idempotentnosti po slušaocu je deo kataloga (§5.6). Opšte tehnike:
+
+- uslov po stanju: `UPDATE upload SET status = 'completed' WHERE id = :id AND status = 'pending'`;
+- `INSERT … ON CONFLICT DO NOTHING`;
+- brisanje po `guild_id` / `channel_id` (ponovljeno brisanje ne briše ništa);
+- na klijentu: poruka čiji `seq` ili id već postoji se ignoriše.
+
+**Pravilo sadržaja:** slušalac ne zove izvorni modul nazad radi dopune. Događaj nosi sve što slušaocu treba (npr. `message.posted` nosi celu poruku i priloge).
+
+### 5.4. Tabela `platform.event_publication`
+
+Strukturu određuje Spring Modulith 2.1 (PostgreSQL):
+
+| Kolona | Tip | Značenje |
+|---|---|---|
+| `id` | `uuid` PK | id objave |
+| `listener_id` | `text` | koji slušalac; jedan red po slušaocu |
+| `event_type` | `text` | klasa događaja |
+| `serialized_event` | `text` | sadržaj događaja kao JSON |
+| `publication_date` | `timestamptz` | kada je objavljen |
+| `completion_date` | `timestamptz` | kada je završen (u modu `delete` red se briše) |
+| `status` | `text` | `PUBLISHED`, `PROCESSING`, `COMPLETED`, `FAILED`, `RESUBMITTED` |
+| `completion_attempts` | `int` | broj pokušaja |
+| `last_resubmission_date` | `timestamptz` | poslednje ponovno slanje |
+
+- Tabelu pravi **Flyway migracija** u šemi `platform`, ne biblioteka. Tako je šema pod istom kontrolom verzija kao ostale.
+- Završeni redovi se **brišu** odmah (`completion-mode: delete`), pa tabela ne raste i nema posla čišćenja. U tabeli ostaju samo nezavršeni i neuspeli događaji, pa je ona i spisak problema za istraživanje.
+- Registar beleži samo `@ApplicationModuleListener` slušaoce. Obični `@EventListener` (npr. unutar modula) ne dobija red.
+
+### 5.5. Konfiguracija
+
+```yaml
+spring:
+  modulith:
+    events:
+      jdbc:
+        schema: platform
+        schema-initialization:
+          enabled: false            # tabelu pravi Flyway
+      completion-mode: delete       # završeni redovi se brišu
+      republish-outstanding-events-on-restart: true   # podrazumevano je false
+      registry-trigger-annotation: org.springframework.modulith.ApplicationModuleListener
+```
+
+`republish-outstanding-events-on-restart` je bezbedan jer je instanca jedna; kod više instanci bi druga instanca mogla ponovo poslati događaj koji prva još obrađuje (§13).
+
+### 5.6. Pravila za kod
+
+1. **Trajni događaj se objavljuje samo unutar `@Transactional` metode.** Objava van transakcije ne upisuje red; provera u §10.1.
+2. Slušalac drugog modula je uvek `@ApplicationModuleListener`.
+3. Slušalac je idempotentan; test dvostruke isporuke je obavezan za svaki (§10.1).
+4. Slušalac ne blokira dugo i ne zove spoljne HTTP servise; jedini izuzetak je verifikacija otpremanja, koja čita iz skladišta fajlova kroz `BlobStore` (§7.4).
+5. **Prolazno stanje** (prisustvo) ne ide kroz registar; Real-time ga drži u memoriji.
+
+### 5.7. Katalog događaja
+
+Svaki događaj nosi `guild_id` kad pripada zajednici. Imena su u obliku `objekat.radnja` (u kodu: Kotlin `data class`, npr. `MessagePosted`).
+
+| Događaj | Izvor | Sadržaj | Slušaoci i efekat | Idempotentnost |
+|---|---|---|---|---|
+| `session.revoked` | Auth | `sid, account_id` | Real-time: zatvara WS konekcije sesije (4006) | zatvaranje nepostojeće konekcije ne radi ništa |
+| `member.joined` | Guild | `guild_id, user_id` | Real-time: dodaje u listu prisustva zajednice | skup u memoriji |
+| `member.left` | Guild | `guild_id, user_id, reason ∈ {left, removed}` | Real-time: ponovo razrešava pretplate korisnika u zajednici | ponovno razrešavanje |
+| `member.role_changed` | Guild | `guild_id, user_id` | Real-time: ponovo razrešava pretplate | ponovno razrešavanje |
+| `channel.created` | Guild | `guild_id, channel_id, name, position` | Message: pravi `channel_state` (`last_seq = 0`); Real-time: javlja klijentima | `ON CONFLICT DO NOTHING` |
+| `channel.updated` | Guild | `guild_id, channel_id, name, position` | Real-time: javlja klijentima | prikaz |
+| `channel.deleted` | Guild | `guild_id, channel_id` | Message: briše poruke, priloge, `channel_state`, `read_state`; Real-time: odjavljuje pretplate | brisanje po `channel_id` |
+| `guild.deleted` | Guild | `guild_id` | Message i File: brišu sve po `guild_id`; Real-time: zatvara pretplate | brisanje po `guild_id` |
+| `message.posted` | Message | `guild_id, channel_id, message, attachments[], seq` | Real-time: dostava pretplaćenima | klijent ignoriše poznat `seq` |
+| `message.edited` | Message | `guild_id, channel_id, message_id, body, edited_at` | Real-time: dostava | klijent prepisuje istim stanjem |
+| `message.deleted` | Message | `guild_id, channel_id, message_id, deleted_at` | Real-time: dostava | isto |
+| `read_state.updated` | Message | `user_id, channel_id, last_read_seq` | Real-time: briše oznaku u ostalim sesijama korisnika | `GREATEST` na klijentu |
+| `upload.completed` | File | `upload_id` | File (verifikacija): proverava i finalizuje | uslov `status = 'pending'` |
+| `upload.rejected` | File | `upload_id, uploaded_by, reason` | Real-time: javlja otpremaocu `hash_mismatch` / `size_mismatch` | prikaz |
+| `resource.created` | File | `guild_id, resource_id, folder_id?` | Real-time: osvežava folder | prikaz |
+| `resource.deleted` | File | `guild_id, resource_id, folder_ids[]` | Real-time: osvežava foldere | prikaz |
+| `folder.changed` | File | `guild_id, folder_id` | Real-time: osvežava folder (dodavanje/uklanjanje stavke, pravljenje, preimenovanje, brisanje) | prikaz |
+
+Real-time slušaoci dostavljaju samo trenutno povezanim konekcijama. Ponovna isporuka posle restarta stiže konekcijama koje su se u međuvremenu povezale; klijent je ignoriše ili prikaže isto stanje.
+
+Novi događaj = nov red u ovoj tabeli.
+
+### 5.8. Evolucija događaja
+
+- Izvor sme da **dodaje** polja; slušalac ignoriše nepoznata polja.
+- Uklanjanje ili preimenovanje polja traži novu vrstu (`message.posted.v2`) i period u kome se objavljuju obe.
+- Pri izmeni klase događaja treba proveriti da se nezavršeni redovi u `event_publication` (stari JSON) i dalje mogu deserijalizovati.
+
+---
+
+## 6. Model podataka
+
+### 6.1. Pregled
+
+20 tabela u 6 šema. Strani ključ postoji samo unutar šeme; veze preko šema su id-evi bez FK (§6.9).
+
+| Šema | Tabele |
+|---|---|
+| `auth` | `account`, `session` |
+| `users` | `profile` |
+| `guild` | `guild`, `member`, `role`, `member_role`, `channel`, `invite` |
+| `message` | `channel_state`, `message`, `attachment`, `read_state` |
+| `file` | `folder`, `folder_item`, `resource`, `resource_version`, `blob`, `upload` |
+| `platform` | `event_publication` (§5.4) |
+
+Šeme `voice` i `notification` se ne prave u MVP-u.
+
+```
+auth.account ──< session                      users.profile (user_id = account.id)
+
+guild ─┬─< member ─< member_role >─ role ─┐
+       ├─< role ─────────────────────────┘
+       ├─< channel ┄┄┄> message.channel_state ─┬─< message ─< attachment ┄┄> file.resource
+       └─< invite                              └─< read_state
+
+file.folder ─< folder_item >─ resource ─< resource_version >─ blob
+   └─< folder (podfolder)      └── current_version_id ──┘
+   └─< upload (cilj)
+```
+
+Puna linija je FK unutar šeme; `┄┄>` je veza po id-ju preko granice šeme.
+
+### 6.2. Opšta pravila
+
+| Pravilo | Zašto |
+|---|---|
+| **PostgreSQL, jedna baza, šema po modulu** | transakcije i proverena pouzdanost u jednom alatu; jedna baza zbog outbox-a; šema po modulu zbog kasnijeg izdvajanja |
+| **Modul čita i piše samo svoju šemu** | inače bi izmena tabele jednog modula kvarila drugi |
+| **FK samo unutar šeme** | FK preko šema bi zalepio module i blokirao brisanje; po izdvajanju u drugu bazu ionako ne može postojati |
+| **`id uuid`, UUIDv7, pravi ga aplikacija** | aplikacija zna id pre upisa (može ga staviti u događaj); id se ne sudara pri spajanju ili izdvajanju baza; v7 počinje vremenom, pa novi redovi idu na kraj indeksa |
+| **`guild_id` na svakoj tabeli zajednice, i na podređenim** | korisnik je u više zajednica; svaki upit filtrira po zajednici bez spajanja; brisanje zajednice u drugom modulu je jedan upit |
+| **`created_at` na svim tabelama, `updated_at` gde se red menja** | redosled, otklanjanje grešaka; u tabelama ispod se ne navode |
+| **Vreme kao `timestamptz`, u UTC** | prikaz u lokalnom vremenu radi klijent |
+| **Nabrajanja kao `text` + `CHECK`** | nova vrednost je jedna izmena ograničenja; PostgreSQL `enum` se teže menja |
+| **Tajne samo kao heš** | curenje baze ne daje lozinke ni tokene |
+| **Ime za prikaz samo u `users.profile`** | promena imena menja jedan red, ne hiljade poruka |
+| **MVP je strogi podskup punog modela** | ista imena, tipovi i ključevi; posle MVP-a se samo dodaje |
+| **Brisanje je trajno; bez `deleted_at` i `version`** | nema korpe; istovremene izmene istog reda su retke. **Izuzetak:** `message` ima `deleted_at` i `deleted_by` (§6.5) |
+
+### 6.3. Šema `auth`: nalozi i sesije
+
+Auth je jedini modul koji zna lozinke i tokene; zato je mali i odvojen od profila.
+
+#### `auth.account` — nalog za prijavu
+
+Jedan red po osobi koja se prijavljuje. Odvojen je od profila jer sadrži tajne: kod koji prikazuje imena nikad ne dodiruje heš lozinke.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | id korisnika u celom sistemu; isti je `users.profile.user_id`, `guild.member.user_id`, `message.author_id` |
+| `email` | `text`, jedinstven bez obzira na velika i mala slova | prijava; jedinstven indeks nad `lower(email)` sprečava da `Ana@x.rs` i `ana@x.rs` budu dva naloga |
+| `password_hash` | `text` | Argon2id heš (spor algoritam za lozinke); nikad sama lozinka |
+| `status` | `text`: `active`, `disabled` | blokada bez brisanja; poruke i materijali zadržavaju autora |
+| `last_login_at` | `timestamptz` | aktivnost, otklanjanje problema |
+
+#### `auth.session` — prijava na jednom uređaju
+
+Jedan red po prijavi na uređaju. JWT (JSON Web Token, potpisan token koji nosi identitet) se ne može povući pre isteka, pa traje kratko (15 min). Dugotrajnu prijavu daje refresh token, koji se može opozvati jer je u bazi.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | nosi ga JWT kao `sid` |
+| `account_id` | `uuid` FK → `account` | čija je sesija; jedan nalog, više uređaja |
+| `refresh_token_hash` | `bytea` UK | SHA-256 refresh tokena (32 bajta). Brz heš je dovoljan, jer je token slučajan i dug (256 bita) |
+| `expires_at` | `timestamptz` | apsolutni rok sesije (7 dana od poslednje obnove) |
+| `revoked_at` | `timestamptz` | odjava ili opoziv; prazno znači važi. Red se ne briše, da se vidi šta se desilo |
+
+### 6.4. Šema `users`: profil
+
+#### `users.profile` — kako korisnika vide drugi
+
+Javni podaci, isti u svim zajednicama. Posle MVP-a dobija sliku, opis i korisničko ime, a Auth ostaje nepromenjen.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `user_id` | `uuid` PK, isti id kao `auth.account.id` | veza jedan prema jedan istim ključem; bez FK jer je `account` u drugoj šemi. Nastaje pri registraciji, u istoj transakciji |
+| `display_name` | `text` | ime uz poruke i materijale; postoji samo ovde |
+
+### 6.5. Šema `guild`: zajednice, članstvo, uloge, kanali, pozivi
+
+#### `guild.guild` — zajednica
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | ovo je `guild_id` u svim tabelama zajednice |
+| `name` | `text` | naziv u listi zajednica |
+| `owner_id` | `uuid`, ref `users.profile` | tačno jedan vlasnik koga niko ne može ukloniti; uloga „Vlasnik" mu daje dozvole |
+
+#### `guild.member` — članstvo
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `guild_id` | `uuid` PK, FK → `guild` | složeni ključ: korisnik je član iste zajednice najviše jednom |
+| `user_id` | `uuid` PK, ref `users.profile` | |
+| `status` | `text`: `active`, `left` | otišao ili uklonjen član ostaje kao red; poruke zadržavaju autora, a ponovni ulazak vraća `active` |
+| `joined_at` | `timestamptz` | redosled u listi članova |
+
+Indeks na `user_id` za upit „moje zajednice" (ključ počinje sa `guild_id`, pa mu ne pomaže).
+
+#### `guild.role` — uloga
+
+Imenovan skup dozvola. Svaka zajednica pri pravljenju dobija tri uloge: Vlasnik, Administrator, Član; kroz aplikaciju se ne menjaju. Tabela (umesto kolone `member.role`) postoji jer posle MVP-a dolaze prilagođene uloge i više uloga po članu, bez izmene šeme.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | |
+| `guild_id` | `uuid` FK → `guild` | uloge su po zajednici |
+| `name` | `text`, UK (`guild_id`, `name`) | bez dve uloge istog imena |
+| `permissions` | `bigint` | bitmaska dozvola (§7.2); dozvole člana su ILI njegovih uloga |
+| `is_default` | `boolean` | uloga koju dobija nov član (Član) |
+
+#### `guild.member_role` — uloga člana
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `guild_id` | `uuid` PK | sa `user_id` je FK ka `member`: uloga se dodeljuje samo članu |
+| `user_id` | `uuid` PK | |
+| `role_id` | `uuid` PK | |
+
+FK (`guild_id`, `user_id`) → `member` i (`guild_id`, `role_id`) → `role` (uz `UNIQUE (guild_id, id)` na `role`) sprečavaju dodelu uloge iz druge zajednice. U MVP-u član ima tačno jednu ulogu; tabela je već oblika za više.
+
+#### `guild.channel` — kanal
+
+Kanal je u Guild-u, a ne u Message-u, jer je deo strukture zajednice, kao uloge. Brojač poruka drži Message u `channel_state`.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | isti id je `message.channel_state.channel_id` |
+| `guild_id` | `uuid` FK → `guild` | |
+| `type` | `text`, u MVP-u samo `text` | kasnije `announcement`, `voice` bez izmene tabele |
+| `name` | `text` | naziv; duplo ime je dozvoljeno |
+| `position` | `int` | redosled u listi koji određuje administrator |
+
+#### `guild.invite` — pozivni link
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `code` | `text` PK | kratak, nepredvidiv kod iz linka; poziv se uvek traži po kodu |
+| `guild_id` | `uuid` FK → `guild` | |
+| `created_by` | `uuid`, ref `users.profile` | odakle je neko ušao |
+| `expires_at` | `timestamptz` | prazno = bez roka |
+| `revoked_at` | `timestamptz` | poništavanje procurelog linka |
+
+### 6.6. Šema `message`: poruke, prilozi, nepročitano
+
+#### `message.channel_state` — stanje kanala za poruke
+
+Jedan red po kanalu sa rednim brojem poslednje poruke. Odvojen od `guild.channel` jer Message ne sme da piše u tuđu šemu, a red se menja pri svakoj poruci (zaključavao bi red koji čita Guild).
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `channel_id` | `uuid` PK, ref `guild.channel` | |
+| `guild_id` | `uuid` | pravilo `guild_id` |
+| `last_seq` | `bigint` | redni broj poslednje poruke; uvećava se u transakciji upisa poruke |
+| `last_message_at` | `timestamptz` | sortiranje kanala po aktivnosti |
+
+Red nastaje na događaj `channel.created` (`last_seq = 0`). Upis pri slanju je i dalje „upsert" (§7.3), pa redosled događaja nije presudan.
+
+#### `message.message` — poruka
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | UUIDv7, pravi ga server |
+| `channel_id` | `uuid` FK → `channel_state` | FK na tabelu iste šeme |
+| `guild_id` | `uuid` | provera i brisanje po zajednici |
+| `seq` | `bigint`, UK (`channel_id`, `seq`) | redni broj u kanalu bez rupa; istorija i nadoknada se čitaju po njemu. Vreme nije jedinstveno, a satovi nisu tačni |
+| `author_id` | `uuid`, ref `users.profile` | ime se dobija iz profila |
+| `client_id` | `uuid`, UK (`author_id`, `client_id`) | zaštita od dupliranja: ponovljeno slanje sa istim `client_id` vraća postojeću poruku |
+| `body` | `text` | tekst; prazan posle brisanja |
+| `edited_at` | `timestamptz` | oznaka „izmenjeno" |
+| `deleted_at` | `timestamptz` | kada je obrisana |
+| `deleted_by` | `uuid`, ref `users.profile` | razlikuje brisanje od strane autora i moderatora |
+
+**Zašto obrisana poruka ostaje kao red:** brisanje reda bi napravilo rupu u `seq`, a klijent bi mislio da mu nešto fali. Briše se tekst (`body = ''`), red ostaje kao „poruka je obrisana". Tekst se ne može vratiti.
+
+#### `message.attachment` — prilog
+
+Prilog je samo veza ka resursu, ne kopija fajla. Isti materijal može biti u folderu i u više poruka, a postoji jednom.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `message_id` | `uuid` PK, FK → `message` | prilog ne postoji bez poruke |
+| `position` | `smallint` PK | redosled priloga u poruci |
+| `guild_id` | `uuid` | pravilo `guild_id` |
+| `resource_id` | `uuid`, ref `file.resource` | koji materijal; indeks za „gde je materijal pomenut" |
+| `version_id` | `uuid`, ref `file.resource_version` | koja tačno verzija; posle MVP-a stara poruka i dalje pokazuje poslati sadržaj |
+
+Ako je materijal obrisan, File pri čitanju vraća oznaku `Deleted`, a poruka prikazuje „materijal je obrisan".
+
+#### `message.read_state` — dokle je korisnik pročitao
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `user_id` | `uuid` PK, ref `users.profile` | |
+| `channel_id` | `uuid` PK, FK → `channel_state` | |
+| `guild_id` | `uuid` | nepročitano u zajednici bez spajanja |
+| `last_read_seq` | `bigint` | redni broj poslednje pročitane poruke |
+
+Kanal je nepročitan kad je `channel_state.last_seq > read_state.last_read_seq`; bez reda važi `last_read_seq = 0`. Jedan broj po članu po kanalu umesto reda po poruci (30 članova × 10.000 poruka = 300.000 redova). Tačan broj nepročitanih nije u MVP-u (obrisane poruke bi ga kvarile).
+
+### 6.7. Šema `file`: folderi, resursi, sadržaj, otpremanje
+
+Šema razdvaja četiri pojma koja se lako pomešaju:
+
+| Pojam | Tabela | Pitanje |
+|---|---|---|
+| gde se vidi | `folder`, `folder_item` | u kom folderu je? |
+| šta je | `resource` | kako se zove, koja je tekuća verzija? |
+| koja verzija | `resource_version` | ko je otpremio, koji tip, koje ime? |
+| bajtovi | `blob` | pod kojim ključem je u skladištu i koliki je? |
+| otpremanje u toku | `upload` | šta je dozvoljeno otpremiti i da li je završeno? |
+
+#### `file.folder` — folder
+
+Stablo foldera kao lista susedstva: svaki folder pamti roditelja; putanja se dobija rekurzivnim upitom.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | |
+| `guild_id` | `uuid` | folderi na vrhu: `guild_id = ? AND parent_id IS NULL` |
+| `parent_id` | `uuid` FK → `folder`, prazno na vrhu | premeštanje je izmena jednog polja (uz proveru da folder ne postane sopstveni potomak) |
+| `name` | `text`, `UNIQUE NULLS NOT DISTINCT (guild_id, parent_id, name)` | bez dva foldera istog imena u istom roditelju, i na vrhu gde je `parent_id` prazan |
+| `created_by` | `uuid`, ref `users.profile` | |
+
+Folder se briše samo kad je prazan, da se jednim klikom ne obriše ceo semestar materijala.
+
+#### `file.folder_item` — materijal u folderu
+
+Posebna tabela umesto kolone `folder_id` na resursu: isti resurs može biti u više foldera, a fajl poslat samo u razgovoru nije ni u jednom.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `folder_id` | `uuid` PK, FK → `folder` | |
+| `resource_id` | `uuid` PK, FK → `resource` | resurs je u istom folderu najviše jednom |
+| `guild_id` | `uuid` | |
+| `added_by` | `uuid`, ref `users.profile` | ne mora biti onaj ko je otpremio |
+| `added_at` | `timestamptz` | redosled „najnovije" |
+
+#### `file.resource` — materijal
+
+Svaki fajl u sistemu je resurs, i u folderu i u razgovoru. Odvojen od verzije: ime i mesto su jedno, sadržaj drugo.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | jednak `upload.id` iz kog je nastao |
+| `guild_id` | `uuid` | pristup ima samo član zajednice |
+| `name` | `text` | prikazano ime; preimenovanje ne dira verzije |
+| `current_version_id` | `uuid` FK → `resource_version`, `DEFERRABLE INITIALLY DEFERRED` | prečica do tekuće verzije. Tabele pokazuju jedna na drugu, pa se FK proverava na kraju transakcije |
+| `created_by` | `uuid`, ref `users.profile` | |
+
+#### `file.resource_version` — verzija
+
+U MVP-u svaki resurs ima tačno jednu verziju (`number = 1`). Tabela postoji jer bi kasnije uvođenje verzija zahtevalo preuređenje tabele i svih priloga.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | na njega pokazuje `attachment.version_id` |
+| `resource_id` | `uuid` FK → `resource` | |
+| `guild_id` | `uuid` | |
+| `number` | `int`, UK (`resource_id`, `number`) | |
+| `blob_sha256` | `bytea` FK → `blob` | koji sadržaj; više verzija ili resursa može deliti blob |
+| `size_bytes` | `bigint` | prikaz bez spajanja sa `blob` |
+| `mime_type` | `text` | ispravno zaglavlje pri preuzimanju |
+| `original_name` | `text` | ime pri preuzimanju |
+| `uploaded_by` | `uuid`, ref `users.profile` | |
+
+#### `file.blob` — sadržaj u skladištu fajlova
+
+Jedan red po jedinstvenom sadržaju; ključ je SHA-256. Isti PDF otpremljen deset puta zauzima mesto jednom. Nema `guild_id`: do sadržaja se uvek dolazi preko resursa i verzije, koji imaju proveru prava.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `sha256` | `bytea` PK | otisak sadržaja |
+| `size_bytes` | `bigint` | zbir daje zauzeće skladišta |
+| `storage_key` | `text` | `files/<sha256>`; ključ u `BlobStore`-u, isti za svaku implementaciju. Posebna kolona dozvoljava promenu rasporeda bez preimenovanja objekata |
+
+#### `file.upload` — otpremanje u toku
+
+Beleži da je korisnik dobio dozvolu za otpremanje pre nego što fajl stigne: šta je obećano, kuda ide i dokle važi.
+
+| Kolona | Tip | Zašto |
+|---|---|---|
+| `id` | `uuid` PK | postaje `resource.id` |
+| `guild_id` | `uuid` | |
+| `uploaded_by` | `uuid`, ref `users.profile` | samo on može da završi otpremanje |
+| `expected_sha256` | `bytea` | najavljeni heš; poredi se sa stvarnim |
+| `expected_size` | `bigint` | ograničenje veličine pre prenosa i poređenje posle |
+| `file_name` | `text` | postaje `resource.name` i `original_name` |
+| `target_folder_id` | `uuid` FK → `folder`, **nullable** | prazno = prilog u razgovoru, resurs bez `folder_item` |
+| `status` | `text`: `pending`, `completed`, `expired` | `expired` pokriva i istek i neuspelu verifikaciju |
+| `expires_at` | `timestamptz` | rok za završetak (1 h) |
+
+### 6.8. Šema `platform`
+
+Samo `event_publication` (§5.4). Tabele `job`, `scheduler_lock` i `system_setting` iz punog modela nisu potrebne dok je instanca jedna i nema pozadinskih poslova.
+
+### 6.9. Veze preko granica šema
+
+Između šema nema FK; veza je `uuid` kolona sa istim id-jem. Cena: baza ne garantuje da id postoji, pa doslednost održava aplikacija.
+
+| Kolona | Pokazuje na | Šta ako cilj nestane |
+|---|---|---|
+| `users.profile.user_id` | `auth.account.id` | nalog se ne briše, samo blokira |
+| `guild.*.owner_id`, `member.user_id`, `invite.created_by` | `users.profile` | korisnik se ne briše; članstvo prelazi u `left` |
+| `message.channel_state.channel_id` | `guild.channel` | `channel.deleted` → Message briše sve podatke kanala |
+| `message.author_id`, `deleted_by`, `read_state.user_id` | `users.profile` | poruka ostaje; autor se prikazuje kao bivši član |
+| `message.attachment.resource_id`, `version_id` | `file.resource`, `file.resource_version` | prikaz „materijal je obrisan" |
+| `file.*.created_by`, `added_by`, `uploaded_by` | `users.profile` | ostaje; prikaz „bivši član" |
+| `guild_id` u `message` i `file` | `guild.guild` | `guild.deleted` → Message i File brišu sve po `guild_id` |
+
+### 6.10. Upisi po tokovima
+
+Korak sa „transakcija" je sve-ili-ništa.
+
+**Registracija i prva zajednica**
+
+| Korak | Tabele |
+|---|---|
+| registracija (transakcija) | `auth.account`, `users.profile` (isti id) |
+| prijava | `auth.session`; JWT se ne upisuje |
+| nova zajednica (transakcija) | `guild.guild`, tri reda `guild.role`, `guild.member` i `guild.member_role` (Vlasnik), `guild.channel` „opšte", `platform.event_publication` (`channel.created`) |
+| slušalac `channel.created` | `message.channel_state` (`last_seq = 0`) |
+| pozivni link | `guild.invite` |
+| ulazak preko linka (transakcija) | `guild.member`, `guild.member_role` (uloga sa `is_default`), `event_publication` (`member.joined`) |
+
+**Poruka sa prilogom**
+
+| Korak | Tabele |
+|---|---|
+| zahtev za otpremanje | `file.upload` (`pending`, bez `target_folder_id`) |
+| pregledač otprema u skladište fajlova | ništa u bazi |
+| `complete` | `event_publication` (`upload.completed`) |
+| verifikacija i finalizacija (transakcija) | `file.blob` (ako heš ne postoji), `resource`, `resource_version`, `current_version_id`, `upload.status = completed`, `event_publication` (`resource.created`) |
+| slanje poruke (transakcija) | `channel_state.last_seq + 1`, `message`, `attachment`, `event_publication` (`message.posted`) |
+| Real-time dostavi | red `event_publication` se briše |
+| primalac otvori kanal | `read_state.last_read_seq` |
+
+**Postojeći fajl u folder**
+
+| Korak | Tabele |
+|---|---|
+| „dodaj u folder" (transakcija) | `file.folder_item`, `event_publication` (`folder.changed`). Fajl se ne kopira ni u bazi ni u skladištu |
+
+### 6.11. Glavni upiti i indeksi
+
+| Upit | Kako | Indeks |
+|---|---|---|
+| moje zajednice | `member` gde `user_id = ?` i `status = 'active'` | (`user_id`) |
+| sme li član | `member` + `member_role` → `role.permissions` | PK `member`, PK `member_role` |
+| kanali sa nepročitanim | `channel_state` ⟕ `read_state` po korisniku i zajednici | PK obe |
+| istorija kanala | `channel_id = ? AND seq < ? ORDER BY seq DESC LIMIT 50` | UK (`channel_id`, `seq`) |
+| propušteno posle prekida | `channel_id = ? AND seq > ?` | isti |
+| sadržaj foldera | podfolderi po `parent_id`; `folder_item` → `resource` → tekuća verzija | (`guild_id`, `parent_id`), PK `folder_item` |
+| gde je materijal pomenut | `attachment` gde `resource_id = ?` | (`resource_id`) |
+| brisanje po zajednici | `DELETE … WHERE guild_id = ?` | (`guild_id`) na velikim tabelama |
+| reference na blob | `resource_version` gde `blob_sha256 = ?` | (`blob_sha256`) |
+
+### 6.12. Odbačene alternative
+
+| Jednostavnije rešenje | Zašto nije izabrano |
+|---|---|
+| jedna zajednica, bez `guild_id` | korisnik je u više zajednica; kasnije dodavanje menja svaku tabelu i upit |
+| `member.role` kao tekst | prilagođene uloge i više uloga po članu bi tražili izmenu tabele |
+| jedna tabela za fajl (bez verzija i blob-a) | verzije bi tražile preuređenje; isti sadržaj bi se čuvao više puta |
+| `folder_id` na resursu | materijal ne bi mogao biti na dva mesta; fajl iz razgovora bi morao imati folder |
+| redni broj iz globalne sekvence ili po vremenu | rupe po kanalu; vreme nije jedinstveno |
+| brojač poruka u `guild.channel` | Message bi pisao u tuđu šemu; svaka poruka bi zaključavala red koji čita Guild |
+| „pročitano" kao red po poruci | stotine hiljada redova umesto jednog broja |
+| prilog sa kopijom imena i veličine | duplira podatke File-a; preimenovanje ne bi bilo vidljivo |
+| ime autora u poruci | promena imena menja hiljade redova |
+| sesija samo u bazi, bez JWT-a | potpis se ne bi mogao proveriti bez baze; menja oblik `session` iz punog modela |
+| `bigint` id iz baze | klijent i događaj ne znaju id unapred; sudari pri spajanju baza |
+| FK između šema | moduli bi se blokirali i ne bi mogli da se izdvoje |
+
+---
+
+## 7. Detaljan dizajn modula
+
+Svaki modul je opisan istim redom: opseg, algoritmi, konkurentnost. Model je u §6, greške u §9.
+
+### 7.1. Auth i Users
+
+**Opseg:** registracija, prijava, JWT, sesije i opoziv, profil.
+
+#### Tokeni
+
+```
+access token:  JWT {sub: account_id, sid: session.id, exp: now + 15 min}
+               potpis HMAC-SHA256; kid u zaglavlju omogućava rotaciju ključa
+               klijent ga drži samo u memoriji
+refresh token: slučajna vrednost od 256 bita; u bazi samo SHA-256
+               HttpOnly, Secure, SameSite=Strict kolačić, Path=/api/v1/auth
+```
+
+HMAC (Hash-based Message Authentication Code) je potpis zajedničkim tajnim ključem. HttpOnly kolačić ne može da pročita JavaScript na stranici, pa ga XSS ne može ukrasti. `SameSite=Strict` i uska putanja sprečavaju da drugi sajt pokrene obnovu u ime korisnika.
+
+#### Algoritmi
+
+```
+Registracija: POST /auth/register {email, password, display_name}
+  Jedna transakcija: INSERT auth.account + INSERT users.profile (isti id).
+  Auth zove Users preko javnog API-ja unutar iste transakcije (isti proces, ista baza).
+
+Prijava: POST /auth/login {email, password}
+  1. Ograničenje brzine → 429
+  2. Učitati nalog po lower(email); proveriti Argon2id.
+     Nepoznat email: izvršiti Argon2id nad lažnim hešom — isto vreme odgovora
+  3. status = disabled → 403
+  4. INSERT session {account_id, refresh_token_hash, expires_at = now + 7d};
+     UPDATE account SET last_login_at = now()
+  5. Odgovor: {access_token} u telu, refresh token u kolačiću
+
+Autentifikacija zahteva (API sloj → Auth.verify_access):
+  1. Bearer token iz zaglavlja Authorization; potpis i istek (bez baze)
+     → istekao: 401 token_expired
+  2. SELECT revoked_at, expires_at FROM auth.session WHERE id = :sid   (PK upit)
+     → opozvana ili istekla: 401 token_revoked
+  3. account_id i sid idu u kontekst zahteva
+
+Obnova: POST /auth/refresh   (bez tela; token iz kolačića)
+  UPDATE auth.session
+     SET refresh_token_hash = :novi, expires_at = now + 7d
+   WHERE refresh_token_hash = :stari AND revoked_at IS NULL AND expires_at > now()
+  → 1 red: nov access token + nov kolačić
+  → 0 redova: 401 token_revoked
+  Klijent obnavlja serijski (jedna obnova u toku po uređaju).
+
+Opoziv:
+  odjava / „ubij sesiju": UPDATE session SET revoked_at = now() WHERE id = :sid
+  blokada naloga: account.status = 'disabled' + opoziv svih sesija naloga
+  + događaj session.revoked → Real-time zatvara WS konekcije sesije (4006)
+```
+
+**Zašto PK upit na svakom zahtevu:** potpis se proverava bez baze, ali bez upita opoziv bi delovao tek posle isteka tokena (do 15 min). Upit po primarnom ključu je jeftin i daje trenutan opoziv, pa keš nije potreban.
+
+#### Ograničenje brzine prijave
+
+Posle 5 neuspeha po nalogu u 10 min ili 100 po IP adresi u 10 min → 429. Prag po IP-u je visok jer cela škola može biti iza jedne NAT adrese (Network Address Translation, deljena javna adresa). Brojači su u memoriji; restart ih briše (nema trajne zaključanosti naloga).
+
+#### Users
+
+Users ima samo profil: `GET/PATCH /users/me`, `GET /users/{id}` (dozvoljeno ako korisnici dele bar jednu zajednicu) i unutrašnji `get_profiles(user_ids[])` kojim ostali moduli dopunjuju imena jednim upitom.
+
+#### Konkurentnost
+
+Nema deljenog stanja osim brojača ograničenja. Uslovni `UPDATE` pri obnovi serijalizuje konkurentne obnove: uspeva samo jedna.
+
+---
+
+### 7.2. Guild
+
+**Opseg:** zajednice, kanali, članstvo, uloge i dozvole, pozivi.
+
+#### Dozvole
+
+Dozvole su bitovi u `role.permissions`. Vrednosti bitova određuje implementacija; skup je:
+
+| Dozvola | Šta dozvoljava |
+|---|---|
+| `read` | vidi zajednicu, kanale, članove, istoriju |
+| `write` | šalje, menja i briše svoje poruke |
+| `message.manage` | briše tuđe poruke |
+| `channel.create` | pravi kanale |
+| `channel.manage` | preimenuje, preuređuje i briše kanale |
+| `member.manage` | menja uloge i uklanja članove |
+| `invite.create` | pravi i opoziva pozive |
+| `files.read` | vidi foldere i preuzima materijale |
+| `files.write` | otprema, pravi foldere, dodaje u foldere |
+| `files.manage` | briše tuđe materijale i foldere |
+
+| Uloga | Dozvole |
+|---|---|
+| **Vlasnik** | sve, plus radnje koje traže vlasništvo (brisanje zajednice) |
+| **Administrator** | sve dozvole iz tabele; `member.manage` ne važi nad Vlasnikom i drugim Administratorima |
+| **Član** (`is_default`) | `read`, `write`, `files.read`, `files.write` |
+
+Nema dozvola po kanalu ni po folderu: svaki aktivan član sa `read` vidi sve kanale zajednice.
+
+#### Razrešavanje dozvola
+
+```
+resolve(user_id, guild_id, action) → allow | deny
+  1. member (guild_id, user_id); nema ga ili status = left → deny
+  2. ILI role.permissions svih uloga iz member_role
+  3. bit za action postavljen → allow
+```
+
+Jedan do dva upita, bez keša. Izmena uloge je odmah vidljiva; događaj `member.role_changed` navodi Real-time da ponovo proveri pretplate.
+
+#### Tokovi
+
+```
+Kreiranje zajednice (jedna transakcija):
+  guild (owner_id = pozivalac) + tri role + member + member_role (Vlasnik)
+  + channel „opšte" + događaj channel.created
+
+Poziv: POST /guilds/{g}/invites (invite.create) → nasumičan kod od 8+ znakova
+Pridruživanje: POST /invites/{code}/join
+  poziv važi ako revoked_at IS NULL i (expires_at IS NULL ili > now())
+  → member {status = active} (nov red ili povratak iz left)
+    + member_role (uloga sa is_default) + događaj member.joined
+
+Napuštanje: DELETE /guilds/{g}/members/me
+  member.status = 'left'; member_role se briše; događaj member.left {reason: left}
+  Vlasnik ne može da napusti zajednicu (prenos vlasništva nije u MVP-u).
+
+Uklanjanje člana: DELETE /guilds/{g}/members/{u}   (member.manage)
+  isto kao napuštanje, sa reason: removed. Vlasnik se ne može ukloniti;
+  Administrator ne može ukloniti drugog Administratora.
+
+Dodela uloge: PUT /guilds/{g}/members/{u}/role {role: Administrator | Član}
+  (member.manage; samo Vlasnik dodeljuje i oduzima Administratora)
+  zamena reda u member_role + događaj member.role_changed
+
+Brisanje kanala: trajno (channel.manage); događaj channel.deleted
+Brisanje zajednice: trajno, samo Vlasnik, ?confirm=true; briše sve redove
+  zajednice u šemi guild + događaj guild.deleted
+```
+
+Uklonjen član ostaje kao red sa `left`: njegove poruke zadržavaju autora. WebSocket konekcija mu ostaje otvorena (pripada uređaju, ne zajednici), ali gubi pretplate na kanale te zajednice.
+
+#### Konkurentnost
+
+Sve stanje je u bazi; nema keša. Dodele uloga su retke i serijalizovane primarnim ključem `member_role`.
+
+---
+
+### 7.3. Message
+
+**Opseg:** poruke, istorija, izmena i brisanje, prilozi, nepročitano.
+
+#### Redni broj `seq`
+
+`seq` dobija samo **nova poruka**; izmena i brisanje ga ne troše (inače bi menjali nepročitano).
+
+```sql
+INSERT INTO message.channel_state (channel_id, guild_id, last_seq, last_message_at)
+VALUES (:c, :g, 1, now())
+ON CONFLICT (channel_id) DO UPDATE
+  SET last_seq = channel_state.last_seq + 1, last_message_at = now()
+RETURNING last_seq;
+```
+
+Red je zaključan do commit-a, pa dve poruke ne mogu dobiti isti broj, a redosled commit-a je jednak redosledu `seq`. Ako upis poruke ne uspe, poništava se i uvećanje, pa nema rupa.
+
+#### Slanje poruke
+
+```
+POST /channels/{c}/messages {body, attachments: [resource_id], client_id}
+
+  1. Guild.get_channel(c) → nema: 404; Guild.resolve(user, guild, write) → 403
+  2. Validacija: telo ili bar jedan prilog; dužina ≤ 4.000 znakova; ≤ 10 priloga (predlog)
+  3. File.authorize_attach(user, guild, resource_ids)
+     → svaki resurs postoji, pripada istoj zajednici, a pozivalac ima files.read;
+       vraća resource_id, version_id i metapodatke
+  4. BEGIN
+       a. uzeti seq (gore)
+       b. INSERT message {id, channel_id, guild_id, seq, author_id, client_id, body}
+       c. INSERT attachment za svaki prilog
+       d. objaviti message.posted {poruka, prilozi, seq}
+     COMMIT
+  5. 201 {message}
+
+Ponovljen zahtev sa istim (author_id, client_id): UNIQUE pada, transakcija se
+  poništava, vraća se postojeća poruka (200).
+```
+
+Član može priložiti **bilo koji materijal zajednice** koji sme da vidi: svoj tek otpremljen fajl ili materijal iz foldera. Provera i dozvole su pre transakcije, pa transakcija drži zaključan `channel_state` kratko.
+
+#### Izmena i brisanje
+
+```
+PATCH /messages/{id} {body}     samo autor; body + edited_at; događaj message.edited
+DELETE /messages/{id}           autor ili message.manage;
+                                body = '', deleted_at, deleted_by; događaj message.deleted
+```
+
+Obrisana poruka se u istoriji vraća kao `{id, seq, deleted: true}`, bez teksta i priloga. Prilozi obrisane poruke se brišu; resursi ostaju (§11).
+
+#### Nepročitano
+
+```
+PUT /channels/{c}/read {seq}
+  INSERT INTO message.read_state (user_id, channel_id, guild_id, last_read_seq)
+  VALUES (:u, :c, :g, :seq)
+  ON CONFLICT (user_id, channel_id)
+  DO UPDATE SET last_read_seq = GREATEST(read_state.last_read_seq, :seq)
+  + događaj read_state.updated
+```
+
+`GREATEST` sprečava pomeranje unazad kad više sesija šalje različite vrednosti. Lista nepročitanih kanala je jedan spoj `channel_state` ⟕ `read_state` za korisnika u zajednici; klijent prikazuje oznaku, ne broj.
+
+#### Nadoknada propuštenog
+
+```
+GET /channels/{c}/messages?after_seq=:s&limit=100   nove poruke po seq
+GET /channels/{c}/messages?before_seq=:s&limit=50   starija istorija
+GET /channels/{c}/messages?limit=50                 poslednja strana
+```
+
+Klijent pamti poslednji primljen `seq` po kanalu. Posle ponovnog povezivanja, okvira `resync` ili kad primeti rupu (`seq` događaja > poslednji + 1), preuzima nove poruke i ponovo učitava poslednju stranu, koja nosi i izmene i brisanja.
+
+#### Slušaoci
+
+- `channel.created` → `INSERT channel_state … ON CONFLICT DO NOTHING`.
+- `channel.deleted` → briše `attachment`, `message`, `read_state`, `channel_state` po `channel_id`.
+- `guild.deleted` → isto po `guild_id`.
+
+#### Ograničenje brzine
+
+20 poruka u 30 s po korisniku po kanalu → 429. Brojač je u memoriji.
+
+#### Konkurentnost
+
+Konkurentna slanja u isti kanal serijalizuje samo uzimanje `seq`-a, ne cela obrada. Događaji idu kroz outbox, pa slanje ne čeka dostavu.
+
+---
+
+### 7.4. File
+
+**Opseg:** otpremanje i preuzimanje preko potpisanih URL-ova, folderi, resursi, deduplikacija.
+
+#### BlobStore interfejs
+
+File modul vidi skladište fajlova samo kroz ovaj interfejs. Ugovor koji implementacija mora da ispuni (U1–U9) i spisak implementacija su u §3.4.
+
+```
+BlobStore:
+  // direktan prenos klijent ↔ skladište (U2, U3)
+  presign_put(key, ttl, content_length, content_type) → URL
+  presign_get(key, ttl, response_headers) → URL
+
+  // rad sa servera (U4, U5)
+  stat(key) → {exists, size}
+  open(key) → stream        // SAMO slušalac verifikacije; nikad u putanji zahteva
+  copy(src, dst)            // unutar skladišta; način bira implementacija
+  delete(key)               // brisanje nepostojećeg ključa nije greška
+
+  // podešavanje i zdravlje (U6–U9)
+  provision(policy)         // pri startu, idempotentno; policy = {expire_prefix: "staging/",
+                            //   expire_after: 1d, cors_origin: "https://<domen>"}
+  health() → up | down
+
+  greške: StorageUnavailable, StorageFull, NotFound
+
+Implementacije: S3BlobStore (referentna, nad Garage-om), InMemoryBlobStore (testovi)
+```
+
+Interfejs pripada File modulu i opisan je pojmovima aplikacije (ključ, rok, veličina), ne pojmovima S3-a. Zato:
+
+- nijedan modul, ni ostatak File modula, ne zavisi od S3 biblioteke ni od Garage-a;
+- testovi modula koriste `InMemoryBlobStore`;
+- zamena skladišta je nova implementacija koja prolazi ugovorni test (§10.1), bez izmene tokova ispod.
+
+#### Tok otpremanja
+
+Klijent nikad ne piše direktno u ključ po hešu. Inače bi mogao da tvrdi tuđi heš i prepiše tuđ sadržaj, a deduplikacija bi grešku proširila na sve koji ga dele.
+
+```
+  1. POST /files/uploads {guild_id, file_name, size, mime_type, sha256, target_folder_id?}
+     (bez target_folder_id: prilog za poruku)
+  2. Provere: files.write u zajednici; size ≤ konfigurisan maksimum (413);
+     folder postoji i pripada istoj zajednici (404)
+  3. INSERT upload {status = 'pending', expires_at = now + 1h}
+     presign_put(staging/{upload.id}, ttl = 15 min, content_length = size)
+  4. 201 {upload_id, upload_url}
+  5. Klijent PUT-uje bajtove na upload_url (blob.<domen>)
+     URL istekao → POST /files/uploads/{id}/upload-url daje nov
+  6. POST /files/uploads/{id}/complete
+     → posle expires_at: status = 'expired', 410
+     → inače: događaj upload.completed; 202
+  7. Slušalac verifikacije:
+     a. upload nije 'pending' → kraj (ponovljena isporuka)
+     b. stat(staging) — postoji i size = expected_size
+     c. open(staging) → izračunati SHA-256 = expected_sha256
+        razlika → delete(staging), status = 'expired',
+                  događaj upload.rejected {reason: hash_mismatch | size_mismatch}
+  8. Finalizacija, jedna transakcija:
+       INSERT blob {sha256, size_bytes, storage_key = files/<sha256>}
+         ON CONFLICT (sha256) DO NOTHING
+       INSERT resource {id = upload.id, guild_id, name = file_name, created_by}
+       INSERT resource_version {number = 1, blob_sha256, size_bytes, mime_type,
+                                original_name, uploaded_by}
+       UPDATE resource SET current_version_id
+       INSERT folder_item (ako je target_folder_id postavljen)
+       UPDATE upload SET status = 'completed' WHERE status = 'pending'
+       događaj resource.created
+     Pre commit-a: ako files/<sha256> ne postoji → copy(staging, files/<sha256>).
+     Posle commit-a: delete(staging).
+  9. Klijent čeka resource.created preko WebSocket-a ili proverava
+     GET /files/uploads/{id} (status)
+```
+
+**Klijent uvek otprema bajtove**, čak i kad blob sa tim hešom postoji. Preskakanje bi učinilo poznavanje heša ključem za tuđu datoteku. Deduplikacija štedi prostor, ne mrežu.
+
+**Zašto kopija pre commit-a:** ako aplikacija padne posle kopije a pre commit-a, slušalac se ponavlja pri restartu; kopija je idempotentna (isti verifikovan sadržaj na istom ključu). Obrnut redosled bi mogao da ostavi red `blob` bez objekta.
+
+Staging objekte koje niko ne završi briše istek po prefiksu u skladištu (§3.4, U6); neiskorišćeni redovi `upload` ostaju `pending` dok ih `complete` ne označi kao istekle.
+
+#### Tok preuzimanja
+
+```
+  1. GET /resources/{id}/download
+  2. aktivan član zajednice resursa sa files.read
+  3. presign_get(blob.storage_key, ttl = 300 s, response_headers = {
+       Content-Disposition: attachment; filename*=<original_name>,
+       Content-Type: <mime_type> })
+  4. 302 na potpisan URL; pregledač preuzima direktno sa blob.<domen>
+```
+
+Ključ je heš, pa ime i tip dolaze iz potpisanih zaglavlja.
+
+#### Folderi
+
+| Radnja | Dozvola | Upis |
+|---|---|---|
+| pravljenje foldera | `files.write` | `folder` |
+| preimenovanje, premeštanje | autor foldera ili `files.manage` | `folder` (provera da ne postane sopstveni potomak) |
+| brisanje foldera | autor ili `files.manage`; samo prazan (409 inače) | `folder` |
+| dodavanje materijala u folder | `files.write` | `folder_item` |
+| uklanjanje iz foldera | onaj ko je dodao ili `files.manage` | briše `folder_item`, ne resurs |
+
+Svaka radnja objavljuje `folder.changed`.
+
+#### Brisanje resursa (trajno)
+
+```
+DELETE /resources/{id}   (otpremalac ili files.manage)
+  jedna transakcija:
+    DELETE folder_item, resource_version, resource
+    DELETE FROM file.blob WHERE sha256 = :h
+      AND NOT EXISTS (SELECT 1 FROM file.resource_version WHERE blob_sha256 = :h)
+    događaj resource.deleted
+  posle commit-a: ako je red blob obrisan → delete(files/<sha256>)
+```
+
+FK `resource_version → blob` sprečava brisanje blob-a koji je u međuvremenu dobio novu referencu. Ako finalizacija konkurentnog otpremanja istog sadržaja padne na tom FK, slušalac se ponavlja (staging je još tu) i ponovo pravi blob.
+
+Prilozi u porukama koje pokazuju na obrisan resurs dobijaju od `File.describe` oznaku `Deleted`; preuzimanje vraća 404 `resource_deleted`.
+
+`guild.deleted` → slušalac briše sve u šemi `file` po `guild_id`, zatim blob-ove bez referenci po gornjem pravilu.
+
+#### Konkurentnost
+
+Bajtovi nisu u putanji zahteva: potpisan URL prepušta prenos skladištu fajlova. Bajtove čita samo slušalac verifikacije; broj istovremenih verifikacija ograničava izvršilac (executor) slušalaca (predlog: 2). `INSERT … ON CONFLICT DO NOTHING` nad `blob` čini istovremena otpremanja istog sadržaja bezbednim.
+
+---
+
+### 7.5. Real-time
+
+**Opseg:** WebSocket konekcije, pretplate na kanale, dostava događaja, prisustvo. Modul nema tabele; sve stanje je u memoriji instance.
+
+```
+Real-time modul
+├── Veze        (životni ciklus konekcije, stanje po konekciji)
+├── Pretplate   (mapa kanal → konekcije)
+├── Dostava     (slušalac događaja → konekcije)
+└── Prisustvo   (ko je na mreži)
+```
+
+#### Životni ciklus konekcije
+
+```
+Povezivanje:
+  1. Klijent otvara WS ka /ws
+  2. Prvi okvir u roku od 5 s: {type: "auth", token}
+     (ne kao query parametar — završio bi u logovima proxy-ja)
+  3. Auth.verify_access(token): potpis, istek, opoziv
+  4. conn_id; stanje {account_id, sid, token_exp, pretplate} u memoriji
+  5. Prisustvo: dodati konekciju; ako je prva za korisnika → presence online
+     članovima njegovih zajednica
+  6. {type: "ready", conn_id}; pokrenuti otkucaj srca
+
+Otkucaj srca: server šalje ping svakih 30 s; bez pong-a u 10 s → zatvoriti (4003)
+
+Ponovna autentifikacija: klijent šalje {type: "auth", token} pre token_exp;
+  bez nje → zatvoriti (4005)
+
+Pretplata:
+  1. {type: "subscribe", channel_id, after_seq?}
+  2. Guild.get_channel + Guild.resolve(user, guild, read) → deny: {type: "error", code: "forbidden"}
+  3. dodati u mapu channel_id → conn_id
+  4. {type: "subscribed", channel_id, last_seq}
+     ako je last_seq > after_seq, klijent nadoknađuje preko REST-a
+
+Prekid: ukloniti iz mapa; ako korisnik nema više konekcija → presence offline
+```
+
+#### Dostava
+
+```
+message.posted / edited / deleted     → konekcije pretplaćene na kanal
+read_state.updated                    → konekcije tog korisnika
+channel.created / updated, folder.changed, resource.*  → konekcije aktivnih članova zajednice
+upload.rejected                       → konekcije otpremaoca
+```
+
+Dostava upisuje okvir `{type: "event", name, data}` u bafer svake konekcije **bez blokiranja**.
+
+#### Reakcija na upravljačke događaje
+
+| Događaj | Reakcija |
+|---|---|
+| `session.revoked` | zatvoriti konekcije sesije (4006) |
+| `member.left` | ukloniti pretplate korisnika na kanale zajednice → `unsubscribed {reason}` |
+| `member.role_changed` | ponovo razrešiti `read` za pretplate korisnika u zajednici |
+| `channel.deleted` | ukloniti sve pretplate kanala → `unsubscribed {reason: channel_deleted}` |
+| `guild.deleted` | ukloniti sve pretplate zajednice |
+
+#### Prisustvo
+
+- Skup korisnika na mreži je u memoriji; izvor istine je otvorena konekcija, a otkucaj srca hvata mrtve konekcije.
+- Promena (prva konekcija ili poslednji prekid) šalje `presence {user_id, online}` konekcijama korisnika koji dele zajednicu (`Guild.list_user_guilds` + `list_members`).
+- `GET /guilds/{g}/members` vraća i `online` za svakog člana (presek članova i skupa u memoriji).
+- Posle restarta skup je prazan i puni se kako se klijenti ponovo povezuju. Prisustvo ne ide kroz outbox: to je prolazno stanje.
+
+#### Konkurentnost
+
+Svaka konekcija ima korutinu sa ograničenim baferom za slanje (predlog: 256 okvira).
+
+**Ključna invarijanta:** dostava nikad ne blokira — spor klijent ne usporava ostale. Kad bafer preplavi, konekcija se zatvara (4007), a klijent se ponovo povezuje i nadoknađuje po `seq`. Prekid je jeftin jer je nadoknada ugrađena.
+
+---
+
+## 8. Interfejsi
+
+Tri sloja: unutrašnji API-ji modula (pozivi u procesu), događaji (§5.7) i spoljni API ka klijentu (REST + WebSocket).
+
+### 8.1. Unutrašnji API-ji modula
+
+```
+Auth
+  verify_access(token) → {account_id, sid}       // potpis + istek + opoziv (PK upit)
+                                                  //   greške: TokenExpired, TokenRevoked
+  revoke_sessions(account_id)                     // blokada naloga
+
+Users
+  create_profile(user_id, display_name)           // samo Auth, u transakciji registracije
+  get_profiles(user_ids[]) → [{user_id, display_name}]
+
+Guild
+  resolve(user_id, guild_id, action) → allow | deny     // jedina tačka provere dozvola
+  get_channel(channel_id) → {channel_id, guild_id, type, name} | NotFound
+  list_members(guild_id) → [{user_id, role}]            // aktivni članovi
+  list_user_guilds(user_id) → [guild_id]                // prisustvo
+  is_active_member(user_id, guild_id) → bool
+
+Message
+  last_seq(channel_id) → bigint                         // za WS `subscribed`
+
+File
+  authorize_attach(user_id, guild_id, resource_ids[])
+      → [{resource_id, version_id, name, size_bytes, mime_type}]
+      // Invalid(resource_id): ne postoji, druga zajednica ili pozivalac nema files.read
+  describe(resource_ids[]) → [{resource_id, name, size_bytes, mime_type} | Deleted]
+```
+
+Ko koga sme da zove: §4.3.
+
+### 8.2. REST
+
+**Konvencije**
+
+- Prefiks `/api/v1`; JSON; id-evi UUIDv7; vreme ISO 8601 u UTC.
+- `Authorization: Bearer <access_token>` na svim rutama osim registracije, prijave i obnove.
+- Liste koriste `limit` i kursor (`before_seq` / `after_seq` za poruke, `before` za ostalo).
+- Idempotentnost slanja poruke: `client_id` u telu.
+- Greške: §9.
+
+| Modul | Metoda i putanja | Svrha | Dozvola |
+|---|---|---|---|
+| Auth | `POST /auth/register` | nalog + profil | — |
+| | `POST /auth/login` | access token + kolačić | — |
+| | `POST /auth/refresh` | obnova (kolačić) | — |
+| | `POST /auth/logout` | opoziv tekuće sesije | prijavljen |
+| | `GET /auth/sessions` | moji uređaji | prijavljen |
+| | `DELETE /auth/sessions/{id}` | „ubij sesiju" | vlasnik sesije |
+| Users | `GET /users/me`, `PATCH /users/me` | profil (`display_name`) | prijavljen |
+| | `GET /users/{id}` | javni profil | dele zajednicu |
+| Guild | `POST /guilds` | kreiranje (+ uloge + „opšte") | prijavljen |
+| | `GET /guilds` | moje zajednice | prijavljen |
+| | `DELETE /guilds/{g}?confirm=true` | trajno brisanje | Vlasnik |
+| | `GET /guilds/{g}/channels` | lista kanala | `read` |
+| | `POST /guilds/{g}/channels` | nov kanal | `channel.create` |
+| | `PATCH /channels/{c}`, `DELETE /channels/{c}` | ime, pozicija / brisanje | `channel.manage` |
+| | `GET /guilds/{g}/members` | članovi, uloge, prisustvo | `read` |
+| | `PUT /guilds/{g}/members/{u}/role` | dodela uloge | `member.manage` (Administrator: Vlasnik) |
+| | `DELETE /guilds/{g}/members/{u}` | uklanjanje člana | `member.manage` |
+| | `DELETE /guilds/{g}/members/me` | napuštanje | član (ne Vlasnik) |
+| | `POST /guilds/{g}/invites` | nov poziv | `invite.create` |
+| | `DELETE /invites/{code}` | opoziv poziva | `invite.create` |
+| | `POST /invites/{code}/join` | pridruživanje | prijavljen |
+| Message | `GET /channels/{c}/messages?before_seq=&after_seq=&limit=` | istorija / nadoknada | `read` |
+| | `POST /channels/{c}/messages` | slanje | `write` |
+| | `PATCH /messages/{id}` | izmena | autor |
+| | `DELETE /messages/{id}` | brisanje | autor ili `message.manage` |
+| | `PUT /channels/{c}/read` `{seq}` | oznaka pročitanog | `read` |
+| | `GET /guilds/{g}/unread` | kanali sa nepročitanim | `read` |
+| File | `POST /files/uploads` | početak otpremanja | `files.write` |
+| | `POST /files/uploads/{id}/upload-url` | nov potpisan URL | otpremalac |
+| | `POST /files/uploads/{id}/complete` | završetak (202) | otpremalac |
+| | `GET /files/uploads/{id}` | status otpremanja | otpremalac |
+| | `GET /guilds/{g}/folders` | folderi na vrhu | `files.read` |
+| | `GET /guilds/{g}/folders/{f}` | sadržaj foldera | `files.read` |
+| | `POST /guilds/{g}/folders` | nov folder | `files.write` |
+| | `PATCH /folders/{f}`, `DELETE /folders/{f}` | preimenovanje, premeštanje / brisanje praznog | autor ili `files.manage` |
+| | `PUT /folders/{f}/items/{resource}` | dodavanje u folder | `files.write` |
+| | `DELETE /folders/{f}/items/{resource}` | uklanjanje iz foldera | dodavalac ili `files.manage` |
+| | `GET /resources/{id}` | metapodaci | `files.read` |
+| | `GET /resources/{id}/download` | 302 na potpisan URL | `files.read` |
+| | `DELETE /resources/{id}` | trajno brisanje | otpremalac ili `files.manage` |
+
+API ne izlaže ništa što model ne podržava: izmenu definicija uloga, verzije resursa, prenos vlasništva, pretragu.
+
+### 8.3. WebSocket (`/ws`)
+
+Okviri su JSON `{type, ...}`. Klijent šalje samo kontrolne okvire; sve što menja podatke ide REST-om (jedan put pisanja, jedan skup provera).
+
+| Smer | `type` | Sadržaj |
+|---|---|---|
+| klijent → server | `auth` | `token` (prvi okvir i ponovo pre isteka) |
+| | `subscribe` | `channel_id, after_seq?` |
+| | `unsubscribe` | `channel_id` |
+| | `pong` | — |
+| server → klijent | `ready` | `conn_id` |
+| | `subscribed` | `channel_id, last_seq` |
+| | `unsubscribed` | `channel_id, reason` |
+| | `event` | `name` (iz §5.7), `data` |
+| | `presence` | `user_id, online` |
+| | `ping` | — |
+| | `resync` | — (klijent nadoknađuje po `seq` za sve pretplate) |
+| | `error` | `code, detail` (npr. `forbidden` za pretplatu) |
+
+Kodovi zatvaranja: §9.4.
+
+### 8.4. Verzionisanje i kompatibilnost
+
+- REST: odgovori se šire dodavanjem polja; klijent ignoriše nepoznata polja. Nekompatibilna promena = `/api/v2`.
+- Događaji: §5.8.
+- Unutrašnji API-ji nemaju verzije (isti binarni fajl), ali su ugovor pod proverama iz §10.1.
+
+---
+
+## 9. Obrada grešaka
+
+### 9.1. Format odgovora
+
+Struktura po uzoru na RFC 9457 (Problem Details for HTTP APIs), `Content-Type: application/problem+json`:
+
+```json
+{
+  "status": 404,
+  "code": "channel_not_found",
+  "title": "Kanal nije pronađen",
+  "detail": "Kanal ne postoji ili je obrisan."
+}
+```
+
+| Polje | Tip | Namena |
+|---|---|---|
+| `status` | number | HTTP status |
+| `code` | string | mašinski kod; **frontend se grana samo po njemu** |
+| `title` | string | kratak naslov za prikaz |
+| `detail` | string | objašnjenje za korisnika |
+| dodatna polja | — | po kodu, npr. `resource_id`, `max`, `retry_after` |
+
+Odgovor nikad ne sadrži stack trace, SQL ni interne id-eve sesija. Pun opis greške ide u log sa id-jem zahteva, koji se vraća u zaglavlju `X-Request-Id`.
+
+### 9.2. Mapiranje grešaka
+
+Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pretvara u HTTP odgovor.
+
+| Greška modula | HTTP |
+|---|---|
+| `Invalid` (format) | 400 |
+| `TokenExpired`, `TokenRevoked`, `InvalidCredentials` | 401 |
+| `Forbidden`, `AccountDisabled` | 403 |
+| `NotFound` | 404 |
+| `Conflict` | 409 |
+| `Gone` | 410 |
+| `TooLarge` | 413 |
+| `Unprocessable` (validacija sadržaja) | 422 |
+| `RateLimited` | 429 |
+| `DependencyUnavailable` (baza; skladište fajlova kao `StorageUnavailable`) | 503 |
+| `InsufficientStorage` (`StorageFull` iz `BlobStore`-a) | 507 |
+| neočekivan izuzetak | 500 |
+
+### 9.3. Katalog REST grešaka
+
+| Status | `code` | Uslov | Modul |
+|---|---|---|---|
+| 400 | `invalid_id` | id nije ispravan UUID | svi |
+| 400 | `invalid_request` | neispravan JSON ili nedostaje obavezno polje | svi |
+| 401 | `unauthenticated` | nema `Authorization` zaglavlja | API sloj |
+| 401 | `invalid_credentials` | pogrešna lozinka ili nepoznat email (ista poruka i vreme) | Auth |
+| 401 | `token_expired` | istekao access token → klijent obnavlja | Auth |
+| 401 | `token_revoked` | sesija opozvana ili istekla; refresh nepoznat | Auth |
+| 403 | `account_disabled` | blokiran nalog pri prijavi ili obnovi | Auth |
+| 403 | `forbidden` | nije aktivan član zajednice ili nema dozvolu za radnju | Guild (preko svih) |
+| 404 | `channel_not_found` | kanal ne postoji | Guild, Message |
+| 404 | `guild_not_found` | zajednica ne postoji | Guild |
+| 404 | `message_not_found` | poruka ne postoji | Message |
+| 404 | `folder_not_found` | folder ne postoji | File |
+| 404 | `resource_not_found` | resurs ne postoji | File |
+| 404 | `resource_deleted` | preuzimanje obrisanog materijala | File |
+| 404 | `upload_not_found` | otpremanje ne postoji | File |
+| 409 | `email_taken` | email već postoji | Auth |
+| 409 | `owner_cannot_leave` | Vlasnik napušta zajednicu | Guild |
+| 409 | `role_name_taken` | duplo ime uloge | Guild |
+| 409 | `folder_name_taken` | isti naziv u istom roditelju | File |
+| 409 | `folder_not_empty` | brisanje foldera sa sadržajem | File |
+| 409 | `folder_cycle` | premeštanje u sopstvenog potomka | File |
+| 410 | `invite_invalid` | poziv istekao ili opozvan | Guild |
+| 410 | `upload_expired` | `complete` posle roka | File |
+| 413 | `file_too_large` | veličina iznad maksimuma, pre prenosa | File |
+| 422 | `content_too_long` | poruka duža od 4.000 znakova (`max`) | Message |
+| 422 | `message_empty` | ni teksta ni priloga | Message |
+| 422 | `attachment_invalid` | prilog ne postoji, druga zajednica ili nema `files.read` (`resource_id`) | Message |
+| 429 | `rate_limited` | ograničenje brzine (`retry_after`) | Auth, Message |
+| 500 | `internal_error` | neočekivana greška | svi |
+| 503 | `database_unavailable` | baza nedostupna ili istek čekanja na konekciju | svi |
+| 503 | `storage_unavailable` | skladište fajlova nedostupno | File |
+| 507 | `storage_full` | nema mesta u skladištu, pre prenosa | File |
+
+**Greške koje ne dolaze od aplikacije:**
+
+| Uslov | Ko odgovara | Ponašanje klijenta |
+|---|---|---|
+| potpisan URL istekao | skladište fajlova (kod S3: 403) | zatraži nov URL (`/upload-url`) |
+| veličina pri upisu ne odgovara potpisu | skladište fajlova odbija | prijavi grešku, ponovi otpremanje |
+| heš ili veličina ne odgovaraju | događaj `upload.rejected` preko WS | prikaži `hash_mismatch` / `size_mismatch` |
+
+### 9.4. WebSocket kodovi zatvaranja
+
+| Kod | Razlog | Šta klijent radi |
+|---|---|---|
+| 4001 | `auth_timeout` — auth okvir nije stigao u 5 s | obnovi token, poveži se jednom ponovo |
+| 4002 | `auth_invalid` — neispravan token | obnovi token, poveži se jednom ponovo; ako opet → prijava |
+| 4003 | `heartbeat_timeout` — nema pong-a | ponovno povezivanje sa rastućim razmakom |
+| 4004 | `frame_too_large` | greška klijenta; poveži se ponovo, prijavi u log |
+| 4005 | `token_expired` — nije stigla nova auth poruka | obnovi token, poveži se ponovo |
+| 4006 | `session_revoked` | **bez ponovnog povezivanja**; odvedi na prijavu |
+| 4007 | `slow_consumer` — bafer pun | ponovno povezivanje + nadoknada po `seq` |
+| 1006 / mreža | prekid veze, restart servera | ponovno povezivanje sa rastućim razmakom + nadoknada |
+
+Rastući razmak (predlog): 1 s, 2 s, 4 s… do 30 s, sa slučajnim odstupanjem ±20% da se posle restarta svi klijenti ne vrate u istom trenutku.
+
+### 9.5. Ponašanje frontenda
+
+| Situacija | Ponašanje |
+|---|---|
+| Server nedostupan (nema odgovora) | traka „Nema veze sa serverom. Pokušavam ponovo…"; zahtevi za čitanje se ponavljaju; slanje poruke ostaje u redu sa istim `client_id` |
+| 401 `token_expired` | jedna obnova (`/auth/refresh`), zatim ponovo isti zahtev |
+| 401 `token_revoked` ili neuspela obnova | brisanje stanja, stranica za prijavu |
+| 403 `forbidden` | poruka „Nemate pristup"; ako je zajednica nestala iz liste, osvežiti listu zajednica |
+| 404 | poruka iz `detail` umesto sadržaja; ukloniti stavku iz lokalnog stanja |
+| 409, 410, 413, 422 | poruka iz `detail` uz polje na koje se odnosi |
+| 429 | poruka i ponovni pokušaj posle `retry_after` |
+| 500, 503 | poruka „Privremena greška. Pokušajte ponovo."; čitanja se ponavljaju sa rastućim razmakom |
+| WS prekid | indikator „Veza uživo je prekinuta. Povezujem se ponovo…" i postupak iz §9.4 |
+| WS `resync` | nadoknada po `seq` za sve pretplaćene kanale |
+| Rupa u `seq` | nadoknada `after_seq` za taj kanal |
+
+### 9.6. Matrica za testiranje
+
+| Scenario | Uzrok | Očekivan odgovor | Očekivano ponašanje frontenda |
+|---|---|---|---|
+| Neispravan id | loš format u putanji | 400 `invalid_id` | poruka o neispravnom zahtevu |
+| Bez tokena | poziv bez prijave | 401 `unauthenticated` | prijava |
+| Istekao token | prošlo 15 min | 401 `token_expired` | obnova i ponovljen zahtev, bez vidljive greške |
+| Opozvana sesija | „ubij sesiju" na drugom uređaju | 401 `token_revoked`; WS 4006 | prijava, bez ponovnog povezivanja |
+| Ne-član | tuđa zajednica | 403 `forbidden` | „Nemate pristup" |
+| Uklonjen član | administrator ga uklonio | WS `unsubscribed`; REST 403 | zajednica nestaje iz liste |
+| Nepostojeći kanal | obrisan kanal | 404 `channel_not_found` | poruka, kanal uklonjen iz liste |
+| Nepostojeći folder | obrisan folder | 404 `folder_not_found` | poruka, povratak na roditelja |
+| Predugačka poruka | > 4.000 znakova | 422 `content_too_long` | poruka uz polje za unos |
+| Ponovljeno slanje | mreža pala posle slanja | 200 sa istom porukom | jedna poruka, bez duplikata |
+| Prevelik fajl | iznad maksimuma | 413 `file_too_large` | poruka pre prenosa |
+| Pogrešan heš | izmenjen fajl tokom prenosa | `upload.rejected` preko WS | poruka i ponuda ponovnog otpremanja |
+| Istek otpremanja | `complete` posle 1 h | 410 `upload_expired` | ponovno otpremanje |
+| Baza nedostupna | prekid veze sa PostgreSQL | 503 `database_unavailable` | privremena greška, ponavljanje |
+| Skladište nedostupno | skladište fajlova ne odgovara | 503 `storage_unavailable` | poruka o nedostupnosti fajlova; poruke rade |
+| Server isključen | nema odgovora | — | traka „Nema veze" |
+| Prekid WS | mreža ili restart | `CloseEvent` 1006 | ponovno povezivanje + nadoknada |
+| Spor klijent | ne čita okvire | WS 4007 | ponovno povezivanje + nadoknada |
+| Uspešan zahtev | postojeći kanal | 200 sa podacima | lista poruka |
+
+---
+
+## 10. Provera arhitekture i performansi
+
+### 10.1. Fitness funkcije
+
+Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhitekturno pravilo. Sve rade u CI-u (Continuous Integration, automatsko pokretanje testova pri svakoj izmeni); pad blokira spajanje u glavnu granu.
+
+| Pravilo | Provera |
+|---|---|
+| **Granice modula** | `ApplicationModules.of(App::class.java).verify()` (Spring Modulith): nema pristupa `internal` paketima drugih modula, nema ciklusa među modulima |
+| **Dozvoljene zavisnosti** | ArchUnit test prema tabeli iz §4.3 (npr. File ne zavisi od Message) |
+| **Modul samo u svojoj šemi** | ArchUnit: repozitorijumi modula su samo u njegovom paketu; integracioni test pokreće modul (`@ApplicationModuleTest`) sa korisnikom baze koji ima prava samo na šemu modula |
+| **Nema FK između šema** | posle svih migracija upit nad katalogom (vidi niže) mora vratiti 0 redova |
+| **Objava događaja samo u transakciji** | test: svaki servis koji objavljuje trajni događaj je `@Transactional`; integracioni test za svaki tok proverava da je red u `platform.event_publication` nastao i nestao |
+| **Idempotentni slušaoci** | za svaki `@ApplicationModuleListener`: isti događaj isporučen 2× → stanje baze isto kao posle 1× |
+| **Događaj se ne gubi pri padu** | test: slušalac baca izuzetak → red ostaje `FAILED`; posle restarta konteksta isporučen i obrisan |
+| **`seq` bez rupa** | 50 konkurentnih slanja u isti kanal → `seq` 1…50, bez rupa i duplikata |
+| **Moduli ne zavise od implementacije skladišta** | ArchUnit: AWS SDK samo u `file.internal.blob.s3`; ostatak koda vidi samo `BlobStore`; testovi modula prolaze sa `InMemoryBlobStore` |
+| **Ugovor skladišta** | ugovorni test (contract test, isti skup testova za svaku implementaciju interfejsa) prolazi nad `InMemoryBlobStore` i nad `S3BlobStore` sa Garage-om u Testcontainers-u (biblioteka koja u testu podiže kontejner). Pokriva U1–U5 i U9, uključujući istek potpisanog URL-a i odbijanje pogrešne veličine; U6–U8 se proveravaju jednom, pri izboru implementacije |
+| **Bajtovi van putanje zahteva** | ArchUnit: `BlobStore.open` se zove samo iz slušaoca verifikacije |
+| **Izložena vrata** | posle `docker compose up`, `nmap` iz spoljnog kontejnera: otvoreni samo 443 i 22 |
+| **Zaglavlja blob domena** | `curl -I https://blob.<domen>/…` vraća `nosniff` i `Content-Disposition: attachment` |
+| **Tajne nisu u repozitorijumu** | `gitleaks` |
+
+```sql
+-- pada ako vrati ijedan red: FK koji prelazi granicu šeme
+SELECT con.conname, src.nspname AS from_schema, dst.nspname AS to_schema
+FROM pg_constraint con
+JOIN pg_class      sc  ON sc.oid = con.conrelid
+JOIN pg_namespace  src ON src.oid = sc.relnamespace
+JOIN pg_class      dc  ON dc.oid = con.confrelid
+JOIN pg_namespace  dst ON dst.oid = dc.relnamespace
+WHERE con.contype = 'f' AND src.nspname <> dst.nspname;
+```
+
+Izuzeci se beleže u `arch/allowlist.txt` sa razlogom i datumom isteka, da prečice ne postanu trajne.
+
+Spring Modulith dodatno generiše dokumentaciju modula (`Documenter`) iz istog koda; dijagram modula se time ne održava ručno.
+
+### 10.2. Testovi performansi
+
+**Okruženje**
+
+| Element | Izbor | Zašto |
+|---|---|---|
+| Orkestracija | Docker Compose profil `perf`: aplikacija, proxy, PostgreSQL, skladište fajlova (produkciona implementacija) | isti raspored kao produkcija |
+| Resursi | fiksni limiti kontejnera, isti kao na produkcionom serveru | rezultati se porede samo uz isti limit |
+| Generator opterećenja | zasebna mašina ili bar zasebni CPU-ovi | generator ne sme da deli CPU sa sistemom |
+| Podaci | deterministička `seed` skripta: 2.000 korisnika, 50 zajednica, 500 kanala, 2M poruka, 50.000 fajlova | prazna baza lažno daje dobre rezultate |
+
+**Alat: k6** (open-source alat za opterećenje). Pokriva REST i WebSocket u jednoj skripti; pragovi (`thresholds`) direktno daju prolaz/pad, pa izlazni kod ≠ 0 obara CI.
+
+```js
+export const options = {
+  scenarios: {
+    rest_read:  { executor: 'constant-arrival-rate', rate: 300, timeUnit: '1s',
+                  duration: '10m', preAllocatedVUs: 200, exec: 'restRead' },
+    rest_write: { executor: 'constant-arrival-rate', rate: 40,  timeUnit: '1s',
+                  duration: '10m', preAllocatedVUs: 100, exec: 'restWrite' },
+    websocket:  { executor: 'ramping-vus',
+                  stages: [{ duration: '3m', target: 2000 }, { duration: '7m', target: 2000 }],
+                  exec: 'wsClient' },
+    upload:     { executor: 'constant-vus', vus: 20, duration: '10m', exec: 'upload' },
+  },
+  thresholds: {
+    'http_req_duration{kind:read}':  ['p(95)<200'],
+    'http_req_duration{kind:write}': ['p(95)<500'],
+    'ws_delivery_ms':                ['p(95)<100'],
+    'upload_confirm_ms':             ['p(95)<5000'],
+    'http_req_failed':               ['rate<0.01'],
+  },
+};
+```
+
+**SLO** (Service Level Objective, ciljna vrednost kvaliteta) su pragovi iz skripte: čitanje p95 < 200 ms, pisanje p95 < 500 ms, WS isporuka p95 < 100 ms, potvrda otpremanja p95 < 5 s, greške < 1%. p95 znači da je 95% zahteva brže od praga.
+
+Ključne odluke:
+
+- **Otvoren model opterećenja** (`constant-arrival-rate`): zahtevi stižu zadatom brzinom bez obzira na odgovore. U zatvorenom modelu spor server dobija manje zahteva i izgleda bolje nego što jeste.
+- **Miks saobraćaja:** ~80% čitanje, ~15% slanje poruka, ~5% fajlovi; konstante na vrhu skripte.
+- **Merenje WS isporuke:** pošiljalac stavlja vreme u poruku; drugi virtuelni korisnik na istoj mašini beleži razliku kad stigne događaj. Meri ceo put: commit → registar događaja → dostava → klijent.
+- **Otpremanje:** ceo tok iz §7.4; `upload_confirm_ms` je od `complete` do `resource.created`.
+- **Realističan WS klijent:** 3–5 pretplata, ponovna auth pre isteka, ~5% klijenata se prekida i nadoknađuje po `seq`.
+
+**Tipovi testova**
+
+| Test | Profil | Prolazi ako | Kada |
+|---|---|---|---|
+| Smoke | 1 min, 10% opterećenja | nema grešaka, pragovi ispunjeni | svako spajanje u glavnu granu |
+| Load | 10 min, 100% ciljnog opterećenja | svi pragovi | pre izdanja |
+| Soak | 4–8 h, 60% | memorija raste < 5% posle zagrevanja; broj konekcija ka bazi ravan; p95 se ne pomera > 10% | pre izdanja |
+| Spike | skok sa 10% na 100% za 10 s | 5xx < 1%; p95 se vraća u SLO za 2 min | pre izdanja |
+| Stress | +10% svaka 2 min dok SLO ne padne | rezultat je **broj**: kapacitet instance | jednom pre pilota, posle većih promena |
+
+Stress test daje stvaran kapacitet jedne instance i time okidač za više instanci (§13).
+
+Rezultati: k6 `--summary-export` upisuje `perf-results/<datum>-<commit>.json`; skripta poredi sa prethodnim izdanjem. Izdanje se ne objavljuje ako je neki prag crven. Produkcijske metrike nisu potrebne: k6 meri sam.
+
+### 10.3. Testovi otkaza
+
+Alat: Toxiproxy (proxy koji simulira mrežne kvarove) između aplikacije i zavisnosti, plus `docker restart`/`docker pause`. Svaki scenario radi pod pozadinskim opterećenjem (30% load profila).
+
+| Scenario | Akcija | Provera |
+|---|---|---|
+| Restart aplikacije | `docker restart app` usred opterećenja | klijenti se povezuju za < 10 s; nijedna poruka izgubljena (svaki `seq` primljen ili nadoknađen); `event_publication` se isprazni posle starta |
+| Pad usred slušaoca | prekid procesa dok verifikacija radi | posle restarta otpremanje završeno tačno jednom; nema duplog resursa |
+| Skladište nedostupno | Toxiproxy `down` | novo otpremanje 503 `storage_unavailable`; REST i WS rade; posle povratka verifikacija nastavlja (posle restarta, §11) |
+| Spora baza | Toxiproxy `latency` 200 ms | pool konekcija se ne iscrpljuje beskonačno: zahtevi dobijaju 503 posle isteka, ne vise |
+| Pun disk skladišta | kvota na volumenu | 507 pri početku otpremanja |
+| Spor WS klijent | klijent ne čita | zatvaranje 4007; ostalim klijentima kašnjenje ne raste |
+
+### 10.4. Komponentni benchmarkovi
+
+| Cilj | Kako |
+|---|---|
+| Plan upita za istoriju, folder, nepročitano | `EXPLAIN (ANALYZE, BUFFERS)` nad seed bazom u CI-u; pad ako plan ima `Seq Scan` nad velikom tabelom ili je trajanje > 2× osnovno |
+| `resolve()` | JMH (Java Microbenchmark Harness, alat za mikro-merenja na JVM-u): ≤ 2 upita |
+| Dostava | 1 događaj → 10.000 lažnih konekcija; vreme upisa u bafere i alokacije |
+| Pražnjenje outbox-a | 100.000 redova u `event_publication`; događaja u sekundi |
+| Verifikacija blob-a | SHA-256 nad 100 MB: MB/s po jezgru; određuje broj paralelnih verifikacija |
+| Pool konekcija | opterećenje jednog endpointa dok pool ne dostigne 100%; tačka loma |
+
+Osnovne vrednosti su u repozitorijumu (`bench/baseline.json`); CI upozorava pri regresiji > 15%.
+
+### 10.5. Redosled uvođenja
+
+1. **Od prvog dana:** `ApplicationModules.verify()`, test FK između šema, testovi idempotentnosti slušalaca, test `seq`, `gitleaks`.
+2. **Pre pilota:** ostale fitness funkcije, k6 smoke i load, testovi otkaza za restart i skladište fajlova.
+3. **Pre proširenja korisnika:** stress i soak test, benchmarkovi, ostali testovi otkaza.
+
+Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, ne nedelje.
+
+---
+
+## 11. Poznata ograničenja MVP-a
+
+| Ograničenje | Posledica | Zaštita posle MVP-a |
+|---|---|---|
+| **Slušalac koji padne ponavlja se tek pri restartu** | do restarta posledica izostaje: npr. podaci obrisanog kanala ostaju, otpremanje ostaje nezavršeno, uklonjen član i dalje prima događaje kanala. Neuspeli događaji su vidljivi u `platform.event_publication` sa statusom `FAILED` | periodično ponovno slanje (`IncompleteEventPublications`) uz okidač po starosti |
+| **Završetak događaja nije u transakciji slušaoca** (Spring Modulith 2.1) | pad između posla slušaoca i oznake završetka znači ponovnu isporuku | idempotentni slušaoci (obavezni); prelazak na 2.2 |
+| **Ponovna upotreba refresh tokena se ne otkriva** | ukraden token se ne razlikuje od običnog nevažećeg | kolona `previous_refresh_token_hash` |
+| **Izmene i brisanja starijih poruka se ne nadoknađuju po `seq`** | posle prekida klijent vidi nove poruke i poslednju stranu; starije izmene tek pri sledećem učitavanju | posebni brojač izmena po kanalu |
+| **Obrisan blob je odmah nepovratan** | greškom obrisan materijal se ne može vratiti | period odlaganja pre brisanja |
+| **Resursi-prilozi ostaju posle brisanja poruke ili kanala** | materijal poslat samo u razgovoru postaje nedostupan kroz interfejs, a zauzima mesto (File ne čita `message.attachment`) | događaj `attachment.removed` i čišćenje |
+| **Nema prenosa vlasništva** | Vlasnik ne može da napusti zajednicu | radnja prenosa |
+| **Prisustvo i brojači ograničenja brzine se gube pri restartu** | kratko pogrešno „van mreže"; ograničenja kreću od nule | deljeno stanje kod više instanci |
+| **Jedna instanca** | restart ili pad prekida uslugu dok se aplikacija ne podigne | više instanci (§13) |
+| **Podaci su na jednom serveru** | gubitak servera znači gubitak podataka | replika baze |
+
+---
+
+## 12. Dnevnik odluka
+
+| # | Odluka | Razlog | Odbačena alternativa |
+|---|---|---|---|
+| 1 | Modularni monolit | granice servisa po ceni monolita; tim i budžet | mikroservisi, običan monolit |
+| 2 | Jedna instanca | dovoljno za pilot; bez Redis-a i deljenog stanja | više instanci od početka |
+| 3 | Kotlin + Spring Boot 4.1 + Spring Modulith 2.1.x | provera granica i registar događaja iz kutije; 2.1 je poslednja stabilna linija | 2.2 (u RC fazi u trenutku odluke) |
+| 4 | Jedna PostgreSQL baza, šema po modulu | outbox traži istu transakciju; šema omogućava izdvajanje | baza po modulu; MongoDB za poruke |
+| 5 | FK samo unutar šeme | moduli se ne blokiraju; izdvajanje moguće | FK preko šema |
+| 6 | UUIDv7 iz aplikacije | id pre upisa; bez sudara | `bigint` iz baze |
+| 7 | Transakcioni outbox preko Spring Modulith registra | događaj nastaje ako i samo ako je promena commit-ovana; ne gubi se pri padu | direktno obaveštavanje posle commit-a; sopstveni outbox |
+| 8 | `completion-mode: delete`, tabelu pravi Flyway u šemi `platform` | tabela ne raste, nema posla čišćenja; šema pod kontrolom migracija | `update` + posao čišćenja |
+| 9 | Ponovna isporuka samo pri restartu | nema pozadinskih poslova u MVP-u | periodično ponovno slanje |
+| 10 | Bez pozadinskih poslova | čišćenje rešavaju istek pri pristupu, istek po prefiksu u skladištu (U6) i `completion-mode` | worker sa tabelom poslova |
+| 11 | Skladište fajlova iza interfejsa `BlobStore` sa ugovorom U1–U9; Garage (S3) kao referentna implementacija | aplikacija ne zavisi od dobavljača ni protokola; zamena skladišta je nova implementacija, ne izmena tokova. Garage: otvoren kod, jedan čvor, ispunjava ugovor | S3 API direktno u File modulu; lokalni disk; RustFS i SeaweedFS kao referentna implementacija (nisu potrebni) |
+| 12 | Direktan prenos preko potpisanih URL-ova, staging pa verifikacija | aplikacija ne prenosi bajtove; klijent ne može da prepiše tuđ sadržaj | prenos kroz aplikaciju; direktan upis u ključ po hešu |
+| 13 | Deduplikacija po SHA-256, klijent uvek otprema | ušteda prostora bez curenja pristupa | preskakanje otpremanja za poznat heš |
+| 14 | Trajno brisanje; blob se briše odmah ako nema referenci | jednostavnost; FK sprečava trku | korpa; brisanje sa odlaganjem |
+| 15 | Poruka se briše kao oznaka, `body` se prazni | `seq` bez rupa; tekst se ne čuva | brisanje reda |
+| 16 | `seq` po kanalu iz `channel_state` | nadoknada i nepročitano poređenjem brojeva | globalna sekvenca; vreme |
+| 17 | `channel_state` nastaje na `channel.created`, upsert pri slanju | `read_state` FK ne puca na praznom kanalu | samo pri prvoj poruci |
+| 18 | Nepročitano kao oznaka, bez broja | obrisane poruke kvare broj | tačan broj |
+| 19 | Server pravi `message.id`; duplikate hvata `client_id` | jedan mehanizam idempotentnosti | id od klijenta |
+| 20 | Sinhroni poziv Message → File za priloge | prilog se proverava pre upisa poruke | samo događaji između File i Message |
+| 21 | Prilog = bilo koji materijal zajednice uz `files.read` | isti materijal u folderu i porukama | samo sopstveni otpremljeni fajl |
+| 22 | Moduli sami dopunjuju imena (`get_profiles`) | bez posebnog sloja spajanja | spajanje u API sloju |
+| 23 | Tri fiksne uloge, jedinstvena tabela dozvola | dovoljno za MVP; tabela uloga spremna za proširenje | kolona `member.role`; prilagođene uloge |
+| 24 | Nema dozvola po kanalu i folderu | jednostavnost | privatni kanali |
+| 25 | Uklanjanje člana kao zasebna ruta; `member.left {reason}` | administrator mora moći da ukloni člana | samo napuštanje |
+| 26 | Pri kreiranju zajednice nastaje kanal „opšte" | zajednica je odmah upotrebljiva | prazna zajednica |
+| 27 | JWT 15 min + PK upit za opoziv na svakom zahtevu | trenutan opoziv uz jeftin upit | opoziv tek pri isteku; keš opoziva |
+| 28 | Refresh token u HttpOnly kolačiću | XSS ne može da ga ukrade | token u telu odgovora i `localStorage` |
+| 29 | Argon2id | savremen standard za lozinke | bcrypt |
+| 30 | Prisustvo u MVP-u, u memoriji, van outbox-a | tražena funkcija; prolazno stanje | bez prisustva; prisustvo u bazi |
+| 31 | Bez pretrage | nije u obimu; kolona i indeksi se dodaju kasnije | full-text u MVP-u |
+| 32 | Samo web klijent | radi svuda, bez instalacije | desktop i mobilni |
+| 33 | Bez glasa i videa | nije u obimu | LiveKit u MVP-u |
+| 34 | Nadzor: logovi i provera zdravlja | dovoljno za pilot | Prometheus, Grafana, alarmi |
+| 35 | Format grešaka `{status, code, title, detail}` | standard (RFC 9457) + mašinski kod za frontend | samo `{error}`; samo tekst |
+| 36 | 503 za nedostupnu bazu i skladište fajlova, 422 za validaciju sadržaja | razlikuje privremeno od trajnog | 500/502 za sve |
+| 37 | Ograničenje brzine na prijavi i slanju poruka | zaštita od pogađanja lozinke i preplavljivanja kanala | samo prijava |
+| 38 | Slanje kroz REST, WebSocket samo dostavlja | jedan put pisanja i jedan skup provera | slanje preko WebSocket-a |
+| 39 | Poseban blob domen + CORS na skladištu fajlova | zaštita od XSS-a kroz otpremljene fajlove; direktno otpremanje | isti domen kao aplikacija |
+
+---
+
+## 13. Posle MVP-a
+
+Model i arhitektura rastu **samo dodavanjem**: nijedna postojeća tabela, kolona, modul ni granica se ne preimenuje.
+
+| Funkcija ili potreba | Okidač | Šta se dodaje |
+|---|---|---|
+| Više instanci aplikacije | stress test pokazuje da jedna instanca ne pokriva korisnike, ili je potrebna dostupnost tokom izdanja | magistrala između instanci (Redis ili NATS; izbor merenjem), deljeno stanje za prisustvo i ograničenja, isključen `republish-on-restart` u korist koordinisanog ponovnog slanja, `platform.job` i `scheduler_lock` |
+| Metrike i alarmi | stvarni korisnici | Prometheus, Grafana, Alertmanager; alarmi po SLO-u iz §10.2 i za starost reda u `event_publication` |
+| Pouzdano ponovno slanje | neuspeli događaji u praksi | periodično ponovno slanje kroz `IncompleteEventPublications` |
+| Spring Modulith 2.2 | izlazak GA verzije | završetak događaja u transakciji slušaoca |
+| Pretraga | zahtev korisnika | `message.search` (`tsvector`) i GIN indeks; trigram indeks na `resource.name`; spajanje rezultata u API sloju |
+| Glas i video | odluka da pozivi uđu u obim | šema `voice` (`call`, `call_participant`), medijski server (SFU) |
+| Obaveštenja | push ili email | šema `notification` (`activity`, `push_subscription`, `delivery`); slušalac `message.posted`, `member.joined`, `resource.created` |
+| Verzije fajlova | zahtev korisnika | redovi `resource_version` 2, 3…; kolone `restored_from_id`, `note` |
+| Korpa | zahtev korisnika | `deleted_at`, `deleted_by` na `resource` i `folder`; brisanje blob-a sa odlaganjem |
+| Odgovori, diskusije, pominjanja | zahtev korisnika | `reply_to_id`, `thread_id`, tabele `thread`, `mention`; `username` na profilu |
+| Privatni razgovori | zahtev korisnika | `direct_conversation`, `direct_participant`; poruke rade preko `channel_state` |
+| Prilagođene uloge, dozvole po kanalu i folderu | zahtev korisnika | novi redovi u `role`, kolone `position`, `color`; tabele `permission_overwrite`, `folder_access` |
+| Prenos vlasništva | zahtev korisnika | radnja u Guild modulu |
+| Potvrda emaila, nova lozinka | otvaranje registracije van poziva | `one_time_token`; `email_verified_at` |
+| Mobilni klijent | zahtev korisnika | isti REST i WebSocket API |
+| Replika baze | potrebna zaštita podataka od gubitka servera | PostgreSQL replika |
+| Drugo skladište fajlova | veći kapacitet, drugi dobavljač ili zahtev operatera | nova implementacija `BlobStore`-a koja prolazi ugovorni test; prenos objekata po ključu (ključevi se ne menjaju) |

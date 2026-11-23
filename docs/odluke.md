@@ -12,23 +12,6 @@
 | Prvi korisnici | Članovi sekcije | Stvaran i dostupan prvi slučaj upotrebe |
 | Hosting prve iteracije | Lokalno | Fokus na razvojnom okruženju i saradnji |
 
-## Odluke koje donosimo na sekciji
-
-| Tema | Izbor | Obrazloženje / odgovorni |
-| --- | --- | --- |
-| Frontend okvir i jezik | Otvoreno | |
-| Backend okvir i jezik | Otvoreno | |
-| Verzije okruženja i upravljač paketima | Otvoreno | |
-| Baza i biblioteka za pristup bazi, za naredne iteracije | Otvoreno | |
-| Koordinatori timova ove nedelje | Otvoreno | |
-| Nosioci zajedničke osnove | Otvoreno | |
-| Lokalni portovi i adrese | Otvoreno | |
-| Oblik API greške | Otvoreno | |
-
-Ranije pomenute tehnologije su kandidati, a ne izbor unapred nametnut ovom
-strukturom. Prednost dajte iskustvu tima, potrebama aplikacije i jednostavnosti
-lokalnog rada i kasnijeg postavljanja.
-
 ## Dnevnik odluka prema arhitekturi
 
 Donesene 23.11.2026.

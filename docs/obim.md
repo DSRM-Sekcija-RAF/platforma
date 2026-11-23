@@ -63,6 +63,11 @@ detaljnu prioritizaciju; nisu svi automatski prihvaćeni niti odbačeni.
 Prve nedelje radimo lokalno. Kasnije koristimo fakultetski server i prolazimo
 kroz izbor, zakup i postavljanje na komercijalni server zajedno sa mentorom.
 Ciljni mesečni budžet za mali pilot je najviše 15–20 USD, uz proveru dodatnih
+troškova. Dobavljač još nije izabran.
+
+DSRM u početku pratimo kroz kratke zapise odluka, iskustava i provera.
+Detaljniju evaluaciju i istraživački rad razvijamo nakon prvog MVP-a.
+
 
 ## Poznata ograničenja MVP-a
 
@@ -104,8 +109,3 @@ Model i arhitektura rastu **samo dodavanjem**: nijedna postojeća tabela, kolona
 | Mobilni klijent | zahtev korisnika | isti REST i WebSocket API |
 | Replika baze | potrebna zaštita podataka od gubitka servera | PostgreSQL replika |
 | Drugo skladište fajlova | veći kapacitet, drugi dobavljač ili zahtev operatera | nova implementacija `BlobStore`-a koja prolazi ugovorni test; prenos objekata po ključu (ključevi se ne menjaju) |
-
-troškova. Dobavljač još nije izabran.
-
-DSRM u početku pratimo kroz kratke zapise odluka, iskustava i provera.
-Detaljniju evaluaciju i istraživački rad razvijamo nakon prvog MVP-a.

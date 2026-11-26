@@ -4,6 +4,12 @@ Zajednički projekat za razvoj veb-platforme za komunikaciju i deljenje sadržaj
 Prvi korisnici su članovi sekcije. Aplikaciju oblikujemo tako da kasnije može da
 posluži i drugim zajednicama.
 
+## Aktuelni zadatak — završno usaglašavanje dokumentacije
+
+[Uputstvo za studente: završno usaglašavanje dokumentacije za MVP](docs/usaglasavanje-dokumentacije-mvp.md)
+sadrži pitanja, smernice, rok i način predaje za narednu sesiju.
+To je polazna tačka za aktuelni rad na dokumentaciji, pre implementacije MVP-a.
+
 ## Trenutno stanje
 
 Repozitorijum sadrži organizaciju projekta, dogovoreni pravac i zadatke prve

@@ -1,7 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** arhitekturni predlog za tim, ne opis implementiranog sistema.
-> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`).
+> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`) i 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture).
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
 ## Sadržaj
@@ -500,7 +500,7 @@ Puna linija je FK unutar šeme; `┄┄>` je veza po id-ju preko granice šeme.
 | **Nabrajanja kao `text` + `CHECK`** | nova vrednost je jedna izmena ograničenja; PostgreSQL `enum` se teže menja |
 | **Tajne samo kao heš** | curenje baze ne daje lozinke ni tokene |
 | **Ime za prikaz samo u `users.profile`** | promena imena menja jedan red, ne hiljade poruka |
-| **MVP je strogi podskup punog modela** | ista imena, tipovi i ključevi; posle MVP-a se samo dodaje |
+| **MVP polazi od zajedničkog modela** | imena, tipovi i ključevi su zajednički ugovor; obrazložene promene prate postupak usvajanja i usaglašavanja dokumentacije (§13) |
 | **Brisanje je trajno; bez `deleted_at` i `version`** | nema korpe; istovremene izmene istog reda su retke. **Izuzetak:** `message` ima `deleted_at` i `deleted_by` (§6.5) |
 
 ### 6.3. Šema `auth`: nalozi i sesije
@@ -1593,6 +1593,8 @@ Spring Modulith dodatno generiše dokumentaciju modula (`Documenter`) iz istog k
 
 ### 10.2. Testovi performansi
 
+**Faza: posle prvog pilota/MVP-a (odluka od 26. novembra 2026).** Svi testovi opterećenja iz ovog poglavlja, uključujući performance smoke, load, soak, spike i stress, uvode se tek posle MVP-a i nisu uslov za njegovu implementaciju ili puštanje u pilot. Profili i pragovi ispod ostaju polazni predlog za tu fazu; potvrđuju se prema stvarnoj upotrebi i raspoloživom serveru. Funkcionalne, bezbednosne i provere integriteta podataka ostaju deo razvoja MVP-a (§10.5).
+
 **Okruženje**
 
 | Element | Izbor | Zašto |
@@ -1640,19 +1642,19 @@ Ključne odluke:
 
 | Test | Profil | Prolazi ako | Kada |
 |---|---|---|---|
-| Smoke | 1 min, 10% opterećenja | nema grešaka, pragovi ispunjeni | svako spajanje u glavnu granu |
-| Load | 10 min, 100% ciljnog opterećenja | svi pragovi | pre izdanja |
-| Soak | 4–8 h, 60% | memorija raste < 5% posle zagrevanja; broj konekcija ka bazi ravan; p95 se ne pomera > 10% | pre izdanja |
-| Spike | skok sa 10% na 100% za 10 s | 5xx < 1%; p95 se vraća u SLO za 2 min | pre izdanja |
-| Stress | +10% svaka 2 min dok SLO ne padne | rezultat je **broj**: kapacitet instance | jednom pre pilota, posle većih promena |
+| Smoke | 1 min, 10% opterećenja | nema grešaka, pragovi ispunjeni | posle MVP-a: svako spajanje u glavnu granu |
+| Load | 10 min, 100% ciljnog opterećenja | svi pragovi | posle MVP-a: pre izdanja |
+| Soak | 4–8 h, 60% | memorija raste < 5% posle zagrevanja; broj konekcija ka bazi ravan; p95 se ne pomera > 10% | posle MVP-a: pre izdanja |
+| Spike | skok sa 10% na 100% za 10 s | 5xx < 1%; p95 se vraća u SLO za 2 min | posle MVP-a: pre izdanja |
+| Stress | +10% svaka 2 min dok SLO ne padne | rezultat je **broj**: kapacitet instance | posle MVP-a: pre proširenja korisnika i posle većih promena |
 
 Stress test daje stvaran kapacitet jedne instance i time okidač za više instanci (§13).
 
-Rezultati: k6 `--summary-export` upisuje `perf-results/<datum>-<commit>.json`; skripta poredi sa prethodnim izdanjem. Izdanje se ne objavljuje ako je neki prag crven. Produkcijske metrike nisu potrebne: k6 meri sam.
+Posle MVP-a, nakon usvajanja pragova: k6 `--summary-export` upisuje `perf-results/<datum>-<commit>.json`; skripta poredi sa prethodnim izdanjem. Za izdanja u toj fazi neuspešan obavezni prag blokira objavu. Produkcijske metrike nisu potrebne za ovo merenje: k6 meri sam.
 
 ### 10.3. Testovi otkaza
 
-Alat: Toxiproxy (proxy koji simulira mrežne kvarove) između aplikacije i zavisnosti, plus `docker restart`/`docker pause`. Svaki scenario radi pod pozadinskim opterećenjem (30% load profila).
+Alat: Toxiproxy (proxy koji simulira mrežne kvarove) između aplikacije i zavisnosti, plus `docker restart`/`docker pause`. Za MVP se osnovne provere oporavka iz §10.5 izvršavaju sa malim funkcionalnim skupom podataka, bez zahteva za opterećenjem i performansnim pragovima. Posle MVP-a scenariji se proširuju pozadinskim opterećenjem (30% load profila).
 
 | Scenario | Akcija | Provera |
 |---|---|---|
@@ -1664,6 +1666,8 @@ Alat: Toxiproxy (proxy koji simulira mrežne kvarove) između aplikacije i zavis
 | Spor WS klijent | klijent ne čita | zatvaranje 4007; ostalim klijentima kašnjenje ne raste |
 
 ### 10.4. Komponentni benchmarkovi
+
+**Faza: posle MVP-a.** Benchmarkovi, osnovne vrednosti i CI pragovi iz ovog poglavlja nisu uslov za prvi pilot.
 
 | Cilj | Kako |
 |---|---|
@@ -1679,8 +1683,8 @@ Osnovne vrednosti su u repozitorijumu (`bench/baseline.json`); CI upozorava pri 
 ### 10.5. Redosled uvođenja
 
 1. **Od prvog dana:** `ApplicationModules.verify()`, test FK između šema, testovi idempotentnosti slušalaca, test `seq`, `gitleaks`.
-2. **Pre pilota:** ostale fitness funkcije, k6 smoke i load, testovi otkaza za restart i skladište fajlova.
-3. **Pre proširenja korisnika:** stress i soak test, benchmarkovi, ostali testovi otkaza.
+2. **Pre pilota/MVP-a:** ostale fitness funkcije, funkcionalne i bezbednosne provere korisničkih tokova i osnovni testovi oporavka pri restartu i nedostupnom skladištu fajlova, bez testova opterećenja i performansnih pragova.
+3. **Posle pilota/MVP-a:** potvrditi profile i pragove, pa uvesti k6 smoke, load, soak, spike i stress, komponentne benchmarkove i testove otkaza pod opterećenjem.
 
 Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, ne nedelje.
 
@@ -1751,7 +1755,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 
 ## 13. Posle MVP-a
 
-Model i arhitektura rastu **samo dodavanjem**: nijedna postojeća tabela, kolona, modul ni granica se ne preimenuje.
+Kompatibilnost je cilj, ali su izmene postojećeg modela i arhitekture dozvoljene uz dokumentovano obrazloženje i usvajanje odluke. Pre nastavka implementacije zasnovane na promeni, sva dokumentacija na koju promena utiče mora biti usaglašena, bez protivrečnih ugovora. Postupak i uslov za nastavak rada definisani su u [dnevniku odluka](odluke.md#promena-arhitekturne-odluke).
 
 | Funkcija ili potreba | Okidač | Šta se dodaje |
 |---|---|---|

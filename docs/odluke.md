@@ -60,6 +60,20 @@ Donesene 23.11.2026.
 
 ---
 
+## Dopune dogovora od 26. novembra 2026.
+
+Mentor je potvrdio sledeća pravila:
+
+- Testovi opterećenja (uključujući performance smoke, load, soak, spike i stress) i komponentni benchmarkovi dolaze posle prvog pilota/MVP-a. Njihovi profili i pragovi su predlog za kasniju fazu i ne blokiraju MVP. Funkcionalne, bezbednosne, arhitekturne i osnovne provere oporavka ostaju obavezne u obimu iz §10.5 arhitekture.
+- Arhitekturne odluke mogu da se promene uz dovoljno obrazloženje, zabeleženo u dokumentaciji. Pravilo o razvoju isključivo dodavanjem zamenjeno je postupkom ispod.
+
+### Promena arhitekturne odluke
+
+1. Predlagač dokumentuje postojeću odluku, problem, predloženu promenu, razmotrene alternative, razloge i posledice po module, podatke, API-je, događaje i testove.
+2. Mentor i predstavnici pogođenih timova razmatraju promenu; u dnevniku se beleže odluka, datum i učesnici. Do usvajanja važi postojeća odluka.
+3. Usvojena promena mora biti usaglašena u svim pogođenim delovima arhitekture, obima, API ugovora, uputstava, kriterijuma prihvatanja i povezanih tiketa. Sačuvati trag prethodne odluke i jasno označiti da je zamenjena; neusaglašene verzije ne smeju istovremeno važiti.
+4. **Blokirajući uslov:** implementacija zasnovana na promeni ne počinje niti se nastavlja dok pregled dokumentacije ne potvrdi da je celina usaglašena. U zapisu promene navesti ko je to proverio i koje dokumente/tikete je pregledao. Ovo važi i za kod koji priprema LLM.
+
 ## Kako beležimo novu odluku
 
 Za važnu odluku dopišite datum, pitanje, izabrano rešenje, kratak razlog,

@@ -69,6 +69,10 @@ DSRM u početku pratimo kroz kratke zapise odluka, iskustava i provera.
 Detaljniju evaluaciju i istraživački rad razvijamo nakon prvog MVP-a.
 
 
+## Provere za prvi pilot
+
+Prema odluci od 26. novembra 2026, testovi opterećenja i komponentni benchmarkovi uvode se posle prvog pilota/MVP-a; nisu uslov za njegovu implementaciju ili puštanje u pilot. Funkcionalne, bezbednosne, arhitekturne provere i osnovne provere oporavka ostaju deo razvoja MVP-a. Detaljan redosled je u [arhitekturi, §10.5](MVP_arhitektura.md#105-redosled-uvođenja).
+
 ## Poznata ograničenja MVP-a
 
 | Ograničenje | Posledica | Zaštita posle MVP-a |
@@ -88,7 +92,7 @@ Detaljniju evaluaciju i istraživački rad razvijamo nakon prvog MVP-a.
 
 ## Posle MVP-a
 
-Model i arhitektura rastu **samo dodavanjem**: nijedna postojeća tabela, kolona, modul ni granica se ne preimenuje.
+Kompatibilnost je cilj, ali su izmene postojećeg modela i arhitekture dozvoljene uz dokumentovano obrazloženje i usvajanje odluke. Pre nastavka implementacije zasnovane na promeni, sva dokumentacija na koju promena utiče mora biti usaglašena, bez protivrečnih ugovora. Postupak i uslov za nastavak rada definisani su u [dnevniku odluka](odluke.md#promena-arhitekturne-odluke).
 
 | Funkcija ili potreba | Okidač | Šta se dodaje |
 |---|---|---|

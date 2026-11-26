@@ -10,6 +10,10 @@ posluži i drugim zajednicama.
 sadrži pitanja, smernice, rok i način predaje za narednu sesiju.
 To je polazna tačka za aktuelni rad na dokumentaciji, pre implementacije MVP-a.
 
+## Aktuelni zadatak za frontend
+
+[Od slučajeva upotrebe do skice interfejsa](docs/zadatak-slucajevi-upotrebe-mvp.md)
+
 ## Trenutno stanje
 
 Repozitorijum sadrži organizaciju projekta, dogovoreni pravac i zadatke prve

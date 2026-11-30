@@ -288,7 +288,7 @@ Graf poziva mora biti acikličan.
 
 **Message → File** je jedina zavisnost između dva sadržajna modula: prilog se mora proveriti pre upisa poruke. File ne zove Message; brisanje poruka i priloga ide događajem.
 
-**Auth → Users** postoji samo zbog registracije: Auth u istoj transakciji pravi nalog i profil (§7.1). Zavisnost ne pravi ciklus jer je Users list grafa — ne zove nijedan modul. `Users.create_profile` sme zvati samo Auth (§10.1). Odluka: §12, #40.
+**Auth → Users** postoji samo zbog registracije: Auth u istoj transakciji pravi nalog i profil (§7.1). Zavisnost ne pravi ciklus jer je Users list grafa — ne zove nijedan modul. `Users.create_profile` sme zvati samo Auth (§10.1).
 
 **Smer grafa:** pozivalac je iznad onoga koga zove. Na vrhu je API sloj (njega ne zove nijedan modul), na dnu Users (ne zove nikoga).
 
@@ -297,7 +297,7 @@ Graf poziva mora biti acikličan.
 - **prikaz tuđeg profila** (`GET /users/{id}`): zajedničko članstvo proverava Guild (`shares_guild`), poziva ga API sloj pre `Users.get_profiles`. Users ne proverava dozvole i ne zove Guild — poziv Users → Guild bi sa postojećim Guild → Users bio ciklus (§7.1);
 - **članovi sa prisustvom** (`GET /guilds/{g}/members`): Guild vraća članove i uloge (`list_members`), Real-time ko je na mreži (`filter_online`), a spaja ih API sloj. Guild ne zna za Real-time — poziv Guild → Real-time bi sa postojećim Real-time → Guild bio ciklus (§7.5).
 
-Imena autora u svojim odgovorima svaki modul i dalje dopunjuje sam (`Users.get_profiles`); API sloj spaja samo ono što vlasnici podataka ne smeju da traže jedan od drugog — dozvolu za prikaz profila i prisustvo. Odluke: §12, #41–#43.
+Imena autora u svojim odgovorima svaki modul i dalje dopunjuje sam (`Users.get_profiles`); API sloj spaja samo ono što vlasnici podataka ne smeju da traže jedan od drugog — dozvolu za prikaz profila i prisustvo.
 
 **Provera acikličnosti po slojevima** (nivo 1 je vrh; svaki poziv ide strogo nadole, ka većem nivou): 1 API sloj → 2 Real-time → 3 Message → 4 File → 5 Auth, Guild → 6 Users. Nijedan modul ne zove modul istog ili manjeg nivoa, pa ciklus nije moguć.
 
@@ -1757,7 +1757,10 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 19 | Server pravi `message.id`; duplikate hvata `client_id` | jedan mehanizam idempotentnosti | id od klijenta |
 | 20 | Sinhroni poziv Message → File za priloge | prilog se proverava pre upisa poruke | samo događaji između File i Message |
 | 21 | Prilog = bilo koji materijal zajednice uz `files.read` | isti materijal u folderu i porukama | samo sopstveni otpremljeni fajl |
-| 22 | Moduli sami dopunjuju imena (`get_profiles`) | bez posebnog sloja spajanja; API sloj spaja samo ono što vlasnici podataka ne smeju da traže jedan od drugog (#40–#42) | spajanje svih odgovora u API sloju |
+| 22 | Moduli sami dopunjuju imena (`get_profiles`) | bez posebnog sloja spajanja | spajanje u API sloju |
+| 22a | Auth → Users dozvoljen zbog registracije | nalog i profil u istoj transakciji; Users je list grafa, pa nema ciklusa | događaj `account.registered` (profil bi nastao posle commit-a); registracija u API sloju |
+| 22b | Zajedničko članstvo za `GET /users/{id}` proverava Guild, poziva API sloj | Users ostaje bez dozvola i bez izlaznih zavisnosti; Users → Guild bi bio ciklus | provera u Users modulu |
+| 22c | Članove i prisustvo spaja API sloj (`list_members` + `filter_online`) | Guild ne zna za Real-time; Guild → Real-time bi bio ciklus | `online` iz Guild modula; prisustvo u bazi |
 | 23 | Tri fiksne uloge, jedinstvena tabela dozvola | dovoljno za MVP; tabela uloga spremna za proširenje | kolona `member.role`; prilagođene uloge |
 | 24 | Nema dozvola po kanalu i folderu | jednostavnost | privatni kanali |
 | 25 | Uklanjanje člana kao zasebna ruta; `member.left {reason}` | administrator mora moći da ukloni člana | samo napuštanje |
@@ -1775,10 +1778,6 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 37 | Ograničenje brzine na prijavi i slanju poruka | zaštita od pogađanja lozinke i preplavljivanja kanala | samo prijava |
 | 38 | Slanje kroz REST, WebSocket samo dostavlja | jedan put pisanja i jedan skup provera | slanje preko WebSocket-a |
 | 39 | Poseban blob domen + CORS na skladištu fajlova | zaštita od XSS-a kroz otpremljene fajlove; direktno otpremanje | isti domen kao aplikacija |
-| 40 | Registraciju orkestrira Auth i sinhrono zove `Users.create_profile` u istoj transakciji (§4.3, §7.1, §8.1) | nalog i profil moraju nastati u istoj transakciji (§6.4); Users je list grafa — ne zove nijedan modul, pa Auth → Users ne zatvara ciklus; samo Auth sme zvati `create_profile` (§10.1) | događaj `account.registered` (profil bi nastao posle commit-a, pa bi postojao nalog bez `display_name`); registracija kao orkestracija u API sloju (transakcija preko dve šeme iz najvišeg sloja) |
-| 41 | Zajedničko članstvo za `GET /users/{id}` proverava Guild (`shares_guild`), a poziva ga API sloj pre `Users.get_profiles` (§4.3, §7.1, §8.1, §8.2) | članstvo je Guild-ov podatak; Users ostaje bez dozvola i bez izlaznih zavisnosti, jer bi Users → Guild uz postojeće Guild → Users bio ciklus | provera u Users modulu (ciklus); `is_active_member` po svakoj zajednici iz API sloja (N upita) |
-| 42 | Članove sa prisustvom spaja API sloj: `Guild.list_members` + `Realtime.filter_online` (§4.3, §7.5, §8.1, §8.2) | `online` je prolazno stanje Real-time-a, ne Guild-ov podatak; Guild → Real-time uz postojeće Real-time → Guild bio bi ciklus, a API sloj nijedan modul ne zove, pa nova zavisnost iz njega ne može zatvoriti ciklus | `online` iz Guild modula; prisustvo u bazi; ruta u Real-time modulu |
-| 43 | Smer grafa i numeracija slojeva stoje izričito u §4.3 (nivo 1 je vrh, pozivalac je iznad onoga koga zove, poziv ide ka većem nivou) | konvencija se ne pogađa; invarijanta „nijedan modul ne zove modul istog ili manjeg nivoa" je proverljiva uz numeraciju | implicitna konvencija (ranija formulacija sa numeracijom odozdo obrtala je invarijantu) |
 
 ---
 

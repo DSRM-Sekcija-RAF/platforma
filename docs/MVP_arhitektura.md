@@ -1,7 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** arhitekturni predlog za tim, ne opis implementiranog sistema.
-> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`) i 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture).
+> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`), 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture) i 29. novembra 2026 (odgovornost za registraciju, prikaz tuđeg profila i spajanje prisustva; usaglašen graf zavisnosti §4.3).
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
 ## Sadržaj
@@ -278,17 +278,26 @@ Graf poziva mora biti acikličan.
 
 | Pozivalac | Dozvoljeni pozivi |
 |---|---|
-| Auth | — |
 | Users | — |
+| Auth | `Users.create_profile` |
 | Guild | `Users.get_profiles` |
-| Message | `Users.get_profiles`; `Guild.resolve`, `Guild.get_channel`; `File.authorize_attach`, `File.describe` |
 | File | `Users.get_profiles`; `Guild.resolve` |
+| Message | `Users.get_profiles`; `Guild.resolve`, `Guild.get_channel`; `File.authorize_attach`, `File.describe` |
 | Real-time | `Auth.verify_access`; `Guild.resolve`, `Guild.get_channel`, `Guild.list_members`, `Guild.list_user_guilds`; `Message.last_seq` |
-| API sloj | `Auth.verify_access` |
+| API sloj | `Auth.verify_access`; `Users.get_profiles`; `Guild.shares_guild`, `Guild.list_members`; `Realtime.filter_online` |
 
 **Message → File** je jedina zavisnost između dva sadržajna modula: prilog se mora proveriti pre upisa poruke. File ne zove Message; brisanje poruka i priloga ide događajem.
 
-Svaki modul sam dopunjuje odgovor imenima autora (`Users.get_profiles`); nema posebnog sloja koji spaja odgovore.
+**Auth → Users** postoji samo zbog registracije: Auth u istoj transakciji pravi nalog i profil (§7.1). Zavisnost ne pravi ciklus jer je Users list grafa — ne zove nijedan modul. `Users.create_profile` sme zvati samo Auth (§10.1).
+
+**Načelo spajanja:** vlasnik podatka ne traži podatak od modula koji je iznad njega u grafu. Gde dva vlasnika ne smeju da zovu jedan drugog, spajanje radi API sloj, jer je na vrhu grafa i nema dolazne pozive. Tako su rešena dva toka:
+
+- **prikaz tuđeg profila** (`GET /users/{id}`): zajedničko članstvo proverava Guild (`shares_guild`), poziva ga API sloj pre `Users.get_profiles`. Users ne proverava dozvole i ne zove Guild — poziv Users → Guild bi sa postojećim Guild → Users bio ciklus (§7.1);
+- **članovi sa prisustvom** (`GET /guilds/{g}/members`): Guild vraća članove i uloge (`list_members`), Real-time ko je na mreži (`filter_online`), a spaja ih API sloj. Guild ne zna za Real-time — poziv Guild → Real-time bi sa postojećim Real-time → Guild bio ciklus (§7.5).
+
+Imena autora u svojim odgovorima svaki modul i dalje dopunjuje sam (`Users.get_profiles`); API sloj spaja samo ono što vlasnici podataka ne smeju da traže jedan od drugog — dozvolu za prikaz profila i prisustvo.
+
+**Provera acikličnosti po slojevima** (svaki poziv ide strogo nadole): 0 Users → 1 Auth, Guild → 2 File → 3 Message → 4 Real-time → 5 API sloj. Nijedan modul ne zove modul istog ili nižeg nivoa.
 
 ### 4.4. Raspored koda
 
@@ -865,7 +874,9 @@ HMAC (Hash-based Message Authentication Code) je potpis zajedničkim tajnim klju
 ```
 Registracija: POST /auth/register {email, password, display_name}
   Jedna transakcija: INSERT auth.account + INSERT users.profile (isti id).
-  Auth zove Users preko javnog API-ja unutar iste transakcije (isti proces, ista baza).
+  Auth zove Users.create_profile preko javnog API-ja unutar iste transakcije
+  (isti proces, ista baza). Zavisnost Auth → Users je dozvoljena i ne pravi
+  ciklus jer Users ne zove nijedan modul (§4.3).
 
 Prijava: POST /auth/login {email, password}
   1. Ograničenje brzine → 429
@@ -905,7 +916,11 @@ Posle 5 neuspeha po nalogu u 10 min ili 100 po IP adresi u 10 min → 429. Prag 
 
 #### Users
 
-Users ima samo profil: `GET/PATCH /users/me`, `GET /users/{id}` (dozvoljeno ako korisnici dele bar jednu zajednicu) i unutrašnji `get_profiles(user_ids[])` kojim ostali moduli dopunjuju imena jednim upitom.
+Users ima samo profil: `GET/PATCH /users/me`, `GET /users/{id}` i unutrašnji `get_profiles(user_ids[])` kojim ostali moduli dopunjuju imena jednim upitom.
+
+Profil tuđeg naloga se vidi samo ako korisnici dele bar jednu zajednicu, ali **tu proveru ne radi Users**: na ruti `GET /users/{id}` API sloj prvo zove `Guild.shares_guild(pozivalac, id)` i na `false` vraća 403 `forbidden`, pa zatim `Users.get_profiles([id])`. Users ne proverava dozvole i ne zove Guild — poziv Users → Guild bi sa postojećim Guild → Users napravio ciklus (§4.3). `GET/PATCH /users/me` ne traži proveru. Unutrašnji `get_profiles` je bez provere i namenjen je modulima koji su dozvolu već razrešili (`Guild.resolve`).
+
+`Guild.shares_guild` je jedan `EXISTS` spoj `guild.member` × `guild.member` po `guild_id` uz `status = 'active'` za oba korisnika; koristi indeks `(user_id)` iz §6.5 i nema keš, kao `resolve`.
 
 #### Konkurentnost
 
@@ -1277,7 +1292,7 @@ Dostava upisuje okvir `{type: "event", name, data}` u bafer svake konekcije **be
 
 - Skup korisnika na mreži je u memoriji; izvor istine je otvorena konekcija, a otkucaj srca hvata mrtve konekcije.
 - Promena (prva konekcija ili poslednji prekid) šalje `presence {user_id, online}` konekcijama korisnika koji dele zajednicu (`Guild.list_user_guilds` + `list_members`).
-- `GET /guilds/{g}/members` vraća i `online` za svakog člana (presek članova i skupa u memoriji).
+- `GET /guilds/{g}/members` vraća i `online` za svakog člana, ali spajanje radi **API sloj**, ne Guild: `Guild.list_members(guild_id)` daje članove i uloge, `Realtime.filter_online(user_ids)` vraća podskup koji je na mreži (presek sa skupom u memoriji), a API sloj ih spaja. `online` nije podatak Guild modula; Guild ne zna za Real-time, jer bi poziv Guild → Real-time sa postojećim Real-time → Guild napravio ciklus (§4.3).
 - Posle restarta skup je prazan i puni se kako se klijenti ponovo povezuju. Prisustvo ne ide kroz outbox: to je prolazno stanje.
 
 #### Konkurentnost
@@ -1301,8 +1316,9 @@ Auth
   revoke_sessions(account_id)                     // blokada naloga
 
 Users
-  create_profile(user_id, display_name)           // samo Auth, u transakciji registracije
-  get_profiles(user_ids[]) → [{user_id, display_name}]
+  create_profile(user_id, display_name)           // samo Auth, u transakciji registracije;
+                                                  //   ArchUnit proverava da ga ne zove niko drugi
+  get_profiles(user_ids[]) → [{user_id, display_name}]   // bez provere dozvole; pozivalac ju je razrešio
 
 Guild
   resolve(user_id, guild_id, action) → allow | deny     // jedina tačka provere dozvola
@@ -1310,9 +1326,15 @@ Guild
   list_members(guild_id) → [{user_id, role}]            // aktivni članovi
   list_user_guilds(user_id) → [guild_id]                // prisustvo
   is_active_member(user_id, guild_id) → bool
+  shares_guild(user_id_a, user_id_b) → bool             // oba aktivni članovi bar jedne iste
+                                                        //   zajednice; za GET /users/{id}
 
 Message
   last_seq(channel_id) → bigint                         // za WS `subscribed`
+
+Real-time
+  filter_online(user_ids[]) → [user_id]                 // presek sa skupom u memoriji;
+                                                        //   bez baze, bez blokiranja
 
 File
   authorize_attach(user_id, guild_id, resource_ids[])
@@ -1321,7 +1343,7 @@ File
   describe(resource_ids[]) → [{resource_id, name, size_bytes, mime_type} | Deleted]
 ```
 
-Ko koga sme da zove: §4.3.
+Ko koga sme da zove: §4.3. Dve rute spaja API sloj, jer vlasnici podataka ne smeju da zovu jedan drugog: `GET /users/{id}` = `Guild.shares_guild` + `Users.get_profiles`; `GET /guilds/{g}/members` = `Guild.list_members` + `Realtime.filter_online`.
 
 ### 8.2. REST
 
@@ -1342,14 +1364,14 @@ Ko koga sme da zove: §4.3.
 | | `GET /auth/sessions` | moji uređaji | prijavljen |
 | | `DELETE /auth/sessions/{id}` | „ubij sesiju" | vlasnik sesije |
 | Users | `GET /users/me`, `PATCH /users/me` | profil (`display_name`) | prijavljen |
-| | `GET /users/{id}` | javni profil | dele zajednicu |
+| | `GET /users/{id}` | javni profil | dele zajednicu (`Guild.shares_guild`, proverava API sloj) |
 | Guild | `POST /guilds` | kreiranje (+ uloge + „opšte") | prijavljen |
 | | `GET /guilds` | moje zajednice | prijavljen |
 | | `DELETE /guilds/{g}?confirm=true` | trajno brisanje | Vlasnik |
 | | `GET /guilds/{g}/channels` | lista kanala | `read` |
 | | `POST /guilds/{g}/channels` | nov kanal | `channel.create` |
 | | `PATCH /channels/{c}`, `DELETE /channels/{c}` | ime, pozicija / brisanje | `channel.manage` |
-| | `GET /guilds/{g}/members` | članovi, uloge, prisustvo | `read` |
+| | `GET /guilds/{g}/members` | članovi i uloge (Guild) + `online` (Real-time), spaja API sloj | `read` |
 | | `PUT /guilds/{g}/members/{u}/role` | dodela uloge | `member.manage` (Administrator: Vlasnik) |
 | | `DELETE /guilds/{g}/members/{u}` | uklanjanje člana | `member.manage` |
 | | `DELETE /guilds/{g}/members/me` | napuštanje | član (ne Vlasnik) |
@@ -1562,7 +1584,8 @@ Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhit
 | Pravilo | Provera |
 |---|---|
 | **Granice modula** | `ApplicationModules.of(App::class.java).verify()` (Spring Modulith): nema pristupa `internal` paketima drugih modula, nema ciklusa među modulima |
-| **Dozvoljene zavisnosti** | ArchUnit test prema tabeli iz §4.3 (npr. File ne zavisi od Message) |
+| **Dozvoljene zavisnosti** | ArchUnit test prema tabeli iz §4.3 (npr. File ne zavisi od Message; Users nema nijednu izlaznu zavisnost; Guild ne zavisi od `app.realtime`) |
+| **Uske tačke poziva** | ArchUnit: `Users.create_profile` zove samo `app.auth`; `Realtime.filter_online` i `Guild.shares_guild` zove samo API sloj. Integracioni testovi: `GET /users/{id}` bez zajedničke zajednice → 403 `forbidden`; `GET /guilds/{g}/members` sa praznim skupom prisustva → 200 i svi `online = false` |
 | **Modul samo u svojoj šemi** | ArchUnit: repozitorijumi modula su samo u njegovom paketu; integracioni test pokreće modul (`@ApplicationModuleTest`) sa korisnikom baze koji ima prava samo na šemu modula |
 | **Nema FK između šema** | posle svih migracija upit nad katalogom (vidi niže) mora vratiti 0 redova |
 | **Objava događaja samo u transakciji** | test: svaki servis koji objavljuje trajni događaj je `@Transactional`; integracioni test za svaki tok proverava da je red u `platform.event_publication` nastao i nestao |
@@ -1733,6 +1756,9 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 20 | Sinhroni poziv Message → File za priloge | prilog se proverava pre upisa poruke | samo događaji između File i Message |
 | 21 | Prilog = bilo koji materijal zajednice uz `files.read` | isti materijal u folderu i porukama | samo sopstveni otpremljeni fajl |
 | 22 | Moduli sami dopunjuju imena (`get_profiles`) | bez posebnog sloja spajanja | spajanje u API sloju |
+| 22a | Auth → Users dozvoljen zbog registracije | nalog i profil u istoj transakciji; Users je list grafa, pa nema ciklusa | događaj `account.registered` (profil bi nastao posle commit-a); registracija u API sloju |
+| 22b | Zajedničko članstvo za `GET /users/{id}` proverava Guild, poziva API sloj | Users ostaje bez dozvola i bez izlaznih zavisnosti; Users → Guild bi bio ciklus | provera u Users modulu |
+| 22c | Članove i prisustvo spaja API sloj (`list_members` + `filter_online`) | Guild ne zna za Real-time; Guild → Real-time bi bio ciklus | `online` iz Guild modula; prisustvo u bazi |
 | 23 | Tri fiksne uloge, jedinstvena tabela dozvola | dovoljno za MVP; tabela uloga spremna za proširenje | kolona `member.role`; prilagođene uloge |
 | 24 | Nema dozvola po kanalu i folderu | jednostavnost | privatni kanali |
 | 25 | Uklanjanje člana kao zasebna ruta; `member.left {reason}` | administrator mora moći da ukloni člana | samo napuštanje |

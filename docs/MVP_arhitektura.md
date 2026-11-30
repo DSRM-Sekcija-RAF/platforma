@@ -290,14 +290,16 @@ Graf poziva mora biti acikličan.
 
 **Auth → Users** postoji samo zbog registracije: Auth u istoj transakciji pravi nalog i profil (§7.1). Zavisnost ne pravi ciklus jer je Users list grafa — ne zove nijedan modul. `Users.create_profile` sme zvati samo Auth (§10.1).
 
-**Načelo spajanja:** vlasnik podatka ne traži podatak od modula koji je iznad njega u grafu. Gde dva vlasnika ne smeju da zovu jedan drugog, spajanje radi API sloj, jer je na vrhu grafa i nema dolazne pozive. Tako su rešena dva toka:
+**Smer grafa:** pozivalac je iznad onoga koga zove. Na vrhu je API sloj (njega ne zove nijedan modul), na dnu Users (ne zove nikoga).
+
+**Načelo spajanja:** vlasnik podatka ne traži podatak od modula koji je iznad njega u grafu. Gde dva vlasnika ne smeju da zovu jedan drugog, spajanje radi API sloj, jer je na vrhu grafa i nijedan modul ga ne zove, pa nova zavisnost iz njega ne može zatvoriti ciklus. Tako su rešena dva toka:
 
 - **prikaz tuđeg profila** (`GET /users/{id}`): zajedničko članstvo proverava Guild (`shares_guild`), poziva ga API sloj pre `Users.get_profiles`. Users ne proverava dozvole i ne zove Guild — poziv Users → Guild bi sa postojećim Guild → Users bio ciklus (§7.1);
 - **članovi sa prisustvom** (`GET /guilds/{g}/members`): Guild vraća članove i uloge (`list_members`), Real-time ko je na mreži (`filter_online`), a spaja ih API sloj. Guild ne zna za Real-time — poziv Guild → Real-time bi sa postojećim Real-time → Guild bio ciklus (§7.5).
 
 Imena autora u svojim odgovorima svaki modul i dalje dopunjuje sam (`Users.get_profiles`); API sloj spaja samo ono što vlasnici podataka ne smeju da traže jedan od drugog — dozvolu za prikaz profila i prisustvo.
 
-**Provera acikličnosti po slojevima** (svaki poziv ide strogo nadole): 0 Users → 1 Auth, Guild → 2 File → 3 Message → 4 Real-time → 5 API sloj. Nijedan modul ne zove modul istog ili nižeg nivoa.
+**Provera acikličnosti po slojevima** (nivo 1 je vrh; svaki poziv ide strogo nadole, ka većem nivou): 1 API sloj → 2 Real-time → 3 Message → 4 File → 5 Auth, Guild → 6 Users. Nijedan modul ne zove modul istog ili manjeg nivoa, pa ciklus nije moguć.
 
 ### 4.4. Raspored koda
 

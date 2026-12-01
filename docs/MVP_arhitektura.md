@@ -549,10 +549,10 @@ guild ─┬─< member ─< member_role >─ role ─┐
 
 file.folder ─< folder_item >─ resource ─< resource_version >─ blob
    └─< folder (podfolder)      └── current_version_id ──┘
-   └─< upload (cilj)
+   └┄┄ upload (cilj; veza po id-ju bez FK, odluka 49)
 ```
 
-Puna linija je FK unutar šeme; `┄┄>` je veza po id-ju preko granice šeme.
+Puna linija je FK unutar šeme; `┄┄>` je veza po id-ju preko granice šeme, a `┄┄` veza po id-ju bez FK unutar šeme (`upload.target_folder_id`, odluka 49).
 
 ### 6.2. Opšta pravila
 
@@ -729,7 +729,7 @@ Ako je materijal obrisan, File pri čitanju vraća oznaku `Deleted`, a poruka pr
 | `user_id` | `uuid` PK, ref `users.profile` | |
 | `channel_id` | `uuid` PK, FK → `channel_state` | |
 | `guild_id` | `uuid` | nepročitano u zajednici bez spajanja |
-| `last_read_seq` | `bigint` | redni broj poslednje pročitane poruke |
+| `last_read_seq` | `bigint`, `CHECK (last_read_seq >= 0)` | redni broj poslednje pročitane poruke; nikad veći od `channel_state.last_seq` (§7.3, §6.13) |
 
 Kanal je nepročitan kad je `channel_state.last_seq > read_state.last_read_seq`; bez reda važi `last_read_seq = 0`. Jedan broj po članu po kanalu umesto reda po poruci (30 članova × 10.000 poruka = 300.000 redova). Tačan broj nepročitanih nije u MVP-u (obrisane poruke bi ga kvarile).
 
@@ -753,7 +753,7 @@ Stablo foldera kao lista susedstva: svaki folder pamti roditelja; putanja se dob
 |---|---|---|
 | `id` | `uuid` PK | |
 | `guild_id` | `uuid` | folderi na vrhu: `guild_id = ? AND parent_id IS NULL` |
-| `parent_id` | `uuid` FK → `folder`, prazno na vrhu | premeštanje je izmena jednog polja (uz proveru da folder ne postane sopstveni potomak) |
+| `parent_id` | `uuid`, prazno na vrhu; FK (`guild_id`, `parent_id`) → `folder` (`guild_id`, `id`), uz `UNIQUE (guild_id, id)` na `folder` | roditelj je iz iste zajednice (§6.13); premeštanje je izmena jednog polja (uz proveru da folder ne postane sopstveni potomak) |
 | `name` | `text`, `UNIQUE NULLS NOT DISTINCT (guild_id, parent_id, name)` | bez dva foldera istog imena u istom roditelju, i na vrhu gde je `parent_id` prazan |
 | `created_by` | `uuid`, ref `users.profile` | |
 
@@ -765,9 +765,9 @@ Posebna tabela umesto kolone `folder_id` na resursu: isti resurs može biti u vi
 
 | Kolona | Tip | Zašto |
 |---|---|---|
-| `folder_id` | `uuid` PK, FK → `folder` | |
-| `resource_id` | `uuid` PK, FK → `resource` | resurs je u istom folderu najviše jednom |
-| `guild_id` | `uuid` | |
+| `folder_id` | `uuid` PK; FK (`guild_id`, `folder_id`) → `folder` (`guild_id`, `id`) | |
+| `resource_id` | `uuid` PK; FK (`guild_id`, `resource_id`) → `resource` (`guild_id`, `id`), uz `UNIQUE (guild_id, id)` na `resource` | resurs je u istom folderu najviše jednom |
+| `guild_id` | `uuid` | deo oba FK-a: folder i resurs su iz iste zajednice (§6.13) |
 | `added_by` | `uuid`, ref `users.profile` | ne mora biti onaj ko je otpremio |
 | `added_at` | `timestamptz` | redosled „najnovije" |
 
@@ -780,7 +780,7 @@ Svaki fajl u sistemu je resurs, i u folderu i u razgovoru. Odvojen od verzije: i
 | `id` | `uuid` PK | jednak `upload.id` iz kog je nastao |
 | `guild_id` | `uuid` | pristup ima samo član zajednice |
 | `name` | `text` | prikazano ime; preimenovanje ne dira verzije |
-| `current_version_id` | `uuid` FK → `resource_version`, `DEFERRABLE INITIALLY DEFERRED` | prečica do tekuće verzije. Tabele pokazuju jedna na drugu, pa se FK proverava na kraju transakcije |
+| `current_version_id` | `uuid`; FK (`id`, `current_version_id`) → `resource_version` (`resource_id`, `id`), `DEFERRABLE INITIALLY DEFERRED`, uz `UNIQUE (resource_id, id)` na `resource_version` | prečica do tekuće verzije, koja mora biti verzija ovog resursa (§6.13). Tabele pokazuju jedna na drugu, pa se FK proverava na kraju transakcije |
 | `created_by` | `uuid`, ref `users.profile` | |
 
 #### `file.resource_version` — verzija
@@ -821,7 +821,7 @@ Beleži da je korisnik dobio dozvolu za otpremanje pre nego što fajl stigne: š
 | `expected_sha256` | `bytea` | najavljeni heš; poredi se sa stvarnim |
 | `expected_size` | `bigint` | ograničenje veličine pre prenosa i poređenje posle |
 | `file_name` | `text` | postaje `resource.name` i `original_name` |
-| `target_folder_id` | `uuid` FK → `folder`, **nullable** | prazno = prilog u razgovoru, resurs bez `folder_item` |
+| `target_folder_id` | `uuid`, **nullable**, bez FK | prazno = prilog u razgovoru, resurs bez `folder_item`. FK bi sprečio brisanje svakog foldera koji je ikad bio cilj otpremanja (redovi `upload` se ne brišu), pa ishod `target_folder_missing` (§7.4) ne bi bio moguć. Postojanje foldera i njegovu zajednicu File proverava na početku otpremanja i pri finalizaciji; trajnu vezu čuva složen FK u `folder_item` (§6.13). **Odluka 49, čeka potvrdu mentora (1. 12. 2026).** |
 | `status` | `text`: `pending`, `verifying`, `completed`, `expired` | `expired` pokriva i istek i neuspelu verifikaciju; razlog je u `failure_reason`. Prelazi su u §7.4; status se menja samo uslovnim `UPDATE`-om iz očekivanog stanja |
 | `failure_reason` | `text` + `CHECK`: `deadline_exceeded`, `size_mismatch`, `hash_mismatch`, `content_missing`, `access_revoked`, `target_folder_missing` | razlog koji korisnik dobija kroz status otpremanja; `CHECK ((status = 'expired') = (failure_reason IS NOT NULL))` |
 | `expires_at` | `timestamptz` | rok za `complete` (1 h); posle prelaska u `verifying` se ne primenjuje |
@@ -909,6 +909,23 @@ Korak sa „transakcija" je sve-ili-ništa.
 | sesija samo u bazi, bez JWT-a | potpis se ne bi mogao proveriti bez baze; menja oblik `session` iz punog modela |
 | `bigint` id iz baze | klijent i događaj ne znaju id unapred; sudari pri spajanju baza |
 | FK između šema | moduli bi se blokirali i ne bi mogli da se izdvoje |
+
+### 6.13. Pravila ispravnosti podataka
+
+Pravila koja tip kolone ne izražava. Provera u aplikaciji daje jasnu grešku; ograničenje baze važi i kad kod pogreši ili se zahtevi preklope, jer ispravnost podataka čuva PostgreSQL (§2.3).
+
+| Pravilo | Provera u aplikaciji | Ograničenje baze | Ishod neuspeha |
+|---|---|---|---|
+| folder i roditelj su iz iste zajednice | pravljenje (`POST /guilds/{g}/folders`) traži roditelja u zajednici iz putanje, a premeštanje (`PATCH /folders/{f}`) u zajednici foldera koji se premešta, a ne iz tvrdnje klijenta (§7.2, §7.4) | `UNIQUE (guild_id, id)` na `folder`; FK (`guild_id`, `parent_id`) → `folder` (`guild_id`, `id`) | 404 `folder_not_found`, bez izmene |
+| folder i dodati resurs su iz iste zajednice | `PUT /folders/{f}/items/{resource}` traži resurs u zajednici foldera; otpremanje traži `target_folder_id` u zajednici otpremanja na početku (§7.4, korak 2) i ponovo pri finalizaciji, pod bravom foldera (korak 8) | `UNIQUE (guild_id, id)` na `resource`; u `folder_item` FK (`guild_id`, `folder_id`) → `folder` i (`guild_id`, `resource_id`) → `resource`. `upload.target_folder_id` je namerno bez FK (§6.7) | 404 `resource_not_found` odnosno `folder_not_found`, bez izmene; pri finalizaciji `expired` sa `target_folder_missing` (§7.4) |
+| tekuća verzija pripada svom resursu | finalizacija (§7.4) postavlja `current_version_id` na verziju koju upisuje u istoj transakciji; API ne menja tekuću verziju (§8.2) | `UNIQUE (resource_id, id)` na `resource_version`; FK (`id`, `current_version_id`) → `resource_version` (`resource_id`, `id`), `DEFERRABLE INITIALLY DEFERRED` | commit pada i resurs ne nastaje; moguće je samo zbog greške u kodu, pa se beleži u log, otpremanje ostaje `verifying`, a događaj nezavršen (§5.3, §7.4) |
+| `0 ≤ last_read_seq ≤ channel_state.last_seq` | `PUT /channels/{c}/read` upisuje samo vrednost iz opsega, u istoj naredbi koja čita `last_seq` (§7.3) | `CHECK (last_read_seq >= 0)`; gornja granica nije `CHECK`, jer zavisi od reda druge tabele | 422 `read_seq_invalid` (`last_seq`); postojeća vrednost ostaje |
+
+- Folder ili resurs iz druge zajednice daje isti 404 kao nepostojeći, jer u zajednici ciljnog objekta takav objekat ne postoji (kao §7.4, korak 2). Ciljni objekat iz zajednice u kojoj korisnik nije aktivan član i dalje daje 403 (§7.2). Isti obrazac složenog FK-a već štiti `member_role` (§6.5).
+- `guild_id` je `NOT NULL` u ovim tabelama, jer PostgreSQL ne proverava složen FK u kome je neka kolona prazna. Prazni smeju biti samo `parent_id` (folder na vrhu) i `current_version_id`. Tekuću verziju postavlja finalizacija u istoj transakciji, ali baza ne sprečava da resurs posle commit-a ostane bez nje; to obezbeđuje finalizacija.
+- Povreda FK-a zbog konkurentne izmene vraća isti odgovor kao provera koju je preduhitrila: 404 za folder ili resurs obrisan posle provere, a 409 `folder_not_empty` za folder koji je pre brisanja dobio podfolder ili materijal. Brisanje resursa (§7.4) prvo zaključava red resursa (`SELECT … FOR UPDATE`): dodavanje u folder koje stigne kasnije čeka i dobija 404, a ranije započeto dodavanje se završi, pa brisanje uklanja i tu stavku. Ostale povrede ograničenja iz ove tabele znače grešku u kodu: transakcija se poništava, a zahtev dobija 500 `internal_error`.
+- U `message.attachment` par (`resource_id`, `version_id`) ne dolazi od klijenta: oba vraća `File.authorize_attach` iz tekuće verzije resursa (§7.3). FK tu nije moguć, jer su tabele u različitim šemama (§6.9).
+- Kanal još bez reda `channel_state` ima `last_seq = 0`; ponašanje pri otvaranju je u §7.3.
 
 ---
 
@@ -1157,15 +1174,40 @@ Obrisana poruka se u istoriji vraća kao `{id, seq, revision, deleted: true}`, b
 
 ```
 PUT /channels/{c}/read {seq}
-  INSERT INTO message.read_state (user_id, channel_id, guild_id, last_read_seq)
-  VALUES (:u, :c, :g, :seq)
-  ON CONFLICT (user_id, channel_id)
-  DO UPDATE SET last_read_seq = GREATEST(read_state.last_read_seq, :seq)
-  + događaj read_state.updated
-  u transakciji sa Guild.lock_channel_for_write(c); obrisan kanal → 404 channel_not_found
+  Guild.get_channel(c) → nema: 404
+  transakcija (user i sid dobija od API sloja):
+    Auth.lock_session_for_write(user, sid)
+    Guild.resolve_for_write(user, guild, read) → 403 (§7.2)
+    Guild.lock_channel_for_write(c) → NotFound: 404 channel_not_found
+      (kanal obrisan posle rane provere, §5.9)
+    INSERT INTO message.read_state (user_id, channel_id, guild_id, last_read_seq)
+    SELECT :u, cs.channel_id, cs.guild_id, :seq
+    FROM message.channel_state cs
+    WHERE cs.channel_id = :c AND :seq BETWEEN 0 AND cs.last_seq
+    ON CONFLICT (user_id, channel_id)
+    DO UPDATE SET last_read_seq = GREATEST(read_state.last_read_seq, EXCLUDED.last_read_seq)
+    RETURNING guild_id, last_read_seq
+    + događaj read_state.updated
+  COMMIT
+  Nijedan red: seq = 0 → uspeh bez upisa i događaja (kanal još nema channel_state);
+               inače 422 read_seq_invalid {last_seq}, gde se last_seq čita
+               iz channel_state (0 ako reda nema)
 ```
 
-`GREATEST` sprečava pomeranje unazad kad više sesija šalje različite vrednosti. Lista nepročitanih kanala je jedan spoj `channel_state` ⟕ `read_state` za korisnika u zajednici; klijent prikazuje oznaku, ne broj.
+`GREATEST` sprečava pomeranje unazad kad više sesija šalje različite vrednosti. Opseg `0 ≤ seq ≤ last_seq` proverava ista naredba koja čita `channel_state`; `last_seq` samo raste, pa konkurentno slanje ne može narušiti proveru. Prevelik `last_read_seq` bi buduće poruke prikazao kao pročitane. Klijent zna samo `seq` potvrđenih poruka (`message.posted` se objavljuje posle commit-a), pa je broj van opsega greška klijenta; server ga odbija umesto da ga tiho svede na `last_seq`, da greška ne ostane skrivena. Odgovor nosi `last_seq`, pa se klijent usklađuje bez poruke korisniku (§9.5). `guild_id` se uzima iz `channel_state`, ne iz zahteva. Lista nepročitanih kanala je jedan spoj `channel_state` ⟕ `read_state` za korisnika u zajednici; klijent prikazuje oznaku, ne broj.
+
+#### Kanal pre obrade `channel.created`
+
+Kanal postoji od commit-a u Guild-u, a red `channel_state` nastaje obradom `channel.created` ili pri prvoj poruci (§6.6); ako slušalac zakaže, a poruke nema, tek posle restarta (§11). Postojanje kanala i pravo pristupa zato određuju `Guild.get_channel` i provera prava iz §7.2, ne red `channel_state`. Dok reda nema, kanal nema poruka, pa ga Message pri otvaranju smatra praznim, sa `last_seq = 0`:
+
+| Radnja | Ponašanje bez `channel_state` |
+|---|---|
+| `GET /channels/{c}/messages` | 200 sa praznom listom |
+| WS `subscribe` | `subscribed` sa `last_seq = 0` (`Message.last_seq`, §8.1) |
+| `GET /guilds/{g}/unread` | kanal nije nepročitan |
+| `PUT /channels/{c}/read` | `seq = 0`: uspeh bez upisa; ostalo: 422 `read_seq_invalid` |
+
+Pre nastanka `channel_state` nijedna radnja ne upisuje `read_state`, a posle brisanja kanala upis odbija brava kanala (§5.9), pa FK `read_state → channel_state` ne pada.
 
 #### Nadoknada propuštenog
 
@@ -1271,8 +1313,9 @@ Klijent nikad ne piše direktno u ključ po hešu. Inače bi mogao da tvrdi tuđ
        → Guild.resolve_for_write(upload.uploaded_by, upload.guild_id, files.write) (§7.2)
        → SELECT … FROM upload WHERE id = :id FOR UPDATE; status ≠ 'verifying' → rollback, kraj
        Sesija ne važi ili nema prava (i stara objava bez sid) → neuspeh access_revoked.
-       target_folder_id postavljen, a folder ne postoji (SELECT … FOR KEY SHARE) →
-       neuspeh target_folder_missing.
+       target_folder_id postavljen, a folder ne postoji u zajednici otpremanja
+       (SELECT … WHERE id = target_folder_id AND guild_id = upload.guild_id
+        FOR KEY SHARE) → neuspeh target_folder_missing (§6.13).
        Privremeni kvar baze ili skladišta nije neuspeh: rollback, status ostaje
        verifying, ponavljanje po §5.3.
        Ako su provere prošle:
@@ -1303,8 +1346,8 @@ Klijent nikad ne piše direktno u ključ po hešu. Inače bi mogao da tvrdi tuđ
 
 ```
 pending ──complete (prvi uspešan)──> verifying ──provera i finalizacija──> completed
-   │                                     └──neuspeh provere ili prava──> failed {failure_reason}
-   └──istek roka, utvrđuje se pri pristupu──> expired
+   │                                     └──neuspeh provere ili prava──> expired {failure_reason}
+   └──istek roka, utvrđuje se pri pristupu──> expired {deadline_exceeded}
 ```
 
 `completed` i `expired` su konačna stanja; `expired` zadržava usvojeno značenje (istek ili neuspela verifikacija), a `failure_reason` kaže koje. Svaki prelaz je uslovni `UPDATE … WHERE status = <prethodno>`, pa od dva konkurentna prelaza iz istog stanja uspeva tačno jedan. Neuspelo otpremanje se ne ponavlja nad istim `upload_id`; klijent počinje novo.
@@ -1361,10 +1404,10 @@ Ključ je heš, pa ime i tip dolaze iz potpisanih zaglavlja. Posle opoziva ne iz
 
 | Radnja | Dozvola | Upis |
 |---|---|---|
-| pravljenje foldera | `files.write` | `folder` |
-| preimenovanje, premeštanje | (autor i `files.write`) ili `files.manage` | `folder` (provera da ne postane sopstveni potomak) |
+| pravljenje foldera | `files.write` | `folder` (roditelj iz iste zajednice, §6.13) |
+| preimenovanje, premeštanje | (autor i `files.write`) ili `files.manage` | `folder` (novi roditelj iz iste zajednice; provera da ne postane sopstveni potomak) |
 | brisanje foldera | (autor i `files.write`) ili `files.manage`; samo prazan (409 inače) | `folder` |
-| dodavanje materijala u folder | `files.write` | `folder_item` |
+| dodavanje materijala u folder | `files.write` | `folder_item` (resurs iz zajednice foldera, §6.13) |
 | uklanjanje iz foldera | (dodavalac i `files.write`) ili `files.manage` | briše `folder_item`, ne resurs |
 
 Svaka radnja objavljuje `folder.changed`.
@@ -1505,7 +1548,7 @@ Guild
                                                         //   zajednice; za GET /users/{id}
 
 Message
-  last_seq(channel_id) → bigint                         // za WS `subscribed`
+  last_seq(channel_id) → bigint                         // za WS `subscribed`; 0 dok `channel_state` ne postoji
 
 Real-time
   filter_online(user_ids[]) → [user_id]                 // presek sa skupom u memoriji;
@@ -1682,6 +1725,7 @@ Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pre
 | 422 | `content_too_long` | poruka duža od 4.000 znakova (`max`) | Message |
 | 422 | `message_empty` | ni teksta ni priloga | Message |
 | 422 | `attachment_invalid` | prilog ne postoji, druga zajednica ili nema `files.read` (`resource_id`) | Message |
+| 422 | `read_seq_invalid` | `seq` oznake pročitanog je negativan ili veći od poslednje poruke kanala (`last_seq`) | Message |
 | 429 | `rate_limited` | ograničenje brzine (`retry_after`) | Auth, Message |
 | 500 | `internal_error` | neočekivana greška | svi |
 | 503 | `database_unavailable` | baza nedostupna ili istek čekanja na konekciju | svi |
@@ -1722,6 +1766,7 @@ Rastući razmak (predlog): 1 s, 2 s, 4 s… do 30 s, sa slučajnim odstupanjem �
 | 403 `forbidden` | poruka „Nemate pristup"; ako je zajednica nestala iz liste, osvežiti listu zajednica |
 | 404 | poruka iz `detail` umesto sadržaja; ukloniti stavku iz lokalnog stanja |
 | 409, 410, 413, 422 | poruka iz `detail` uz polje na koje se odnosi |
+| 422 `read_seq_invalid` | bez poruke korisniku; ponovo učitati poslednju stranu kanala i poslati najveći `seq` sa nje, a ako je strana prazna, ne slati ništa; najviše jedan ponovni pokušaj (§7.3) |
 | 429 | poruka i ponovni pokušaj posle `retry_after` |
 | 500, 503 | poruka „Privremena greška. Pokušajte ponovo."; čitanja se ponavljaju sa rastućim razmakom |
 | WS prekid | indikator „Veza uživo je prekinuta. Povezujem se ponovo…" i postupak iz §9.4 |
@@ -1980,6 +2025,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 46 | `message.revision` raste pri svakoj izmeni i brisanju; događaji i REST ga nose; klijent primenjuje samo veću reviziju, a brisanje je konačno; izmena obrisane poruke vraća `409 message_deleted` (§5.9, §7.3). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | zakasneli `message.edited` ne vraća stariji tekst niti tekst obrisane poruke; jeftino (jedna kolona) | poređenje `edited_at`; brojač izmena po kanalu (posle MVP-a); optimističko zaključavanje |
 | 47 | Otpremanje dobija međustanje `verifying`: `pending → verifying → completed / expired`. `expired` i dalje pokriva istek i neuspelu verifikaciju (§6.7); razlog je u novoj koloni `failure_reason`. Samo prvi `complete` (uslovni `UPDATE`) objavljuje `upload.completed`; ostali vraćaju trenutno stanje (§6.7, §7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | jedna verifikacija po otpremanju; korisnik dobija tačan razlog neuspeha kroz `GET /files/uploads/{id}`; nastavak posle prekida iz stanja u bazi; postojeće značenje `expired` i greška `410 upload_expired` ostaju | događaj za svaki `complete` uz idempotentan slušalac; poseban status `failed` (menja usvojeno značenje `expired`); brava u memoriji |
 | 48 | Veličina i heš se proveravaju nad snimkom `verify/<upload_id>` (`copy` iz `staging/`), za koji se ne izdaje potpisan URL; u `files/` se kopira samo snimak (§3.4, §7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | već izdat PUT URL ne može da promeni sadržaj između provere i kopije, pa deduplikacija ne širi neproveren sadržaj; koristi samo standardne S3 operacije, bez novog zahteva prema implementaciji skladišta | uslovna kopija po ETag-u (kod običnog upisa ETag je MD5, čiju koliziju napadač može sam da napravi); S3 verzionisanje objekata (nije deo ugovora U1–U9 i ne podržava ga svaka S3-kompatibilna implementacija); prenos kroz aplikaciju; opoziv potpisanog URL-a (odluka 43) |
+| 49 | `upload.target_folder_id` je veza po id-ju bez FK. File traži ciljni folder u zajednici otpremanja na početku otpremanja i ponovo pri finalizaciji, pod bravom `FOR KEY SHARE`; trajnu vezu foldera i resursa čuva složen FK u `folder_item` (§6.7, §6.13, §7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | redovi `upload` se ne brišu, pa bi FK zauvek sprečio brisanje foldera koji je bio cilj otpremanja, a ishod `target_folder_missing` (odluka 47) ne bi bio moguć; trka brisanja foldera i finalizacije uvek ima određen ishod (409 `folder_not_empty` ili `target_folder_missing`) | FK sa `ON DELETE SET NULL` (resurs tiho završi van foldera); FK uz zabranu brisanja foldera dok otpremanje traje (`target_folder_missing` ne bi bio moguć); `ON DELETE CASCADE` (briše stanje otpremanja koje korisnik čita) |
 
 ---
 

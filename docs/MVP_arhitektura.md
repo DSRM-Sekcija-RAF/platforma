@@ -1725,8 +1725,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | **Prisustvo i brojači ograničenja brzine se gube pri restartu** | kratko pogrešno „van mreže"; ograničenja kreću od nule | deljeno stanje kod više instanci |
 | **Jedna instanca** | restart ili pad prekida uslugu dok se aplikacija ne podigne | više instanci (§13) |
 | **Podaci su na jednom serveru** | gubitak servera znači gubitak podataka | replika baze |
-
-**Već izdati potpisani URL-ovi (odluka 43).** MVP ne opoziva pojedinačne potpisane URL-ove. Svako ko poseduje ranije izdat GET URL može da započne preuzimanje postojećeg objekta do prvobitnog isteka: **najduže 300 s od izdavanja**, ne od uklanjanja člana ili opoziva sesije. Istek odbija nov zahtev, ali ne garantuje prekid prenosa koji je skladište već prihvatilo. Ranije izdat PUT URL može se koristiti najduže **15 min od izdavanja**, samo za odobreni `staging/<upload_id>`; to ne daje pravo na finalizaciju. Ako je potreban opoziv pre isteka, pravo se mora proveravati i na putanji prenosa; samo kraći rok ne daje takvu garanciju.
+| **Već izdat potpisani URL ne opoziva se pojedinačno** (odluka 43) | Posle uklanjanja člana ili opoziva sesije, GET važi do 300 s od izdavanja, a PUT do 15 min od izdavanja, samo za `staging/<upload_id>` i bez prava na finalizaciju. Istek sprečava nov zahtev, ali ne prekida nužno prenos u toku. | Ako je potreban opoziv pre isteka, proveravati pravo pristupa pri svakom zahtevu za prenos. |
 
 ---
 

@@ -1,7 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** arhitekturni predlog za tim, ne opis implementiranog sistema.
-> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`), 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture) i 29. novembra 2026 (odgovornost za registraciju, prikaz tuđeg profila i spajanje prisustva; usaglašen graf zavisnosti §4.3), opoziv pristupa preko REST-a i WebSocket-a; usvojeno ograničenje opoziva već izdatih potpisanih URL-ova (§11).
+> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`), 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture) i 29. novembra 2026 (odgovornost za registraciju, prikaz tuđeg profila i spajanje prisustva; usaglašen graf zavisnosti §4.3), opoziv pristupa preko REST-a i WebSocket-a; usvojeno ograničenje opoziva već izdatih potpisanih URL-ova (§11). Precizirano je zaključavanje pri upisu (§7.2–7.4).
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
 ## Sadržaj
@@ -158,7 +158,7 @@ SendMessageService
   1. Guild.resolve(user, guild, write)        → nema prava: 403
   2. validacija tela i priloga (File.authorize_attach)
   3. BEGIN
-       potvrdi važeću sesiju i pravo pisanja u transakciji (§7.2)
+       Auth.lock_session_for_write(user, sid) → Guild.resolve_for_write(user, guild, write)
        uzmi seq → INSERT message → INSERT attachment
        objavi message.posted  (upis u platform.event_publication)
      COMMIT
@@ -282,10 +282,10 @@ Graf poziva mora biti acikličan.
 | Users | — |
 | Auth | `Users.create_profile` |
 | Guild | `Users.get_profiles` |
-| File | `Users.get_profiles`; `Guild.resolve`; `Auth.check_session` (pri finalizaciji otpremanja; Auth ne poziva File, pa nema ciklusa) |
-| Message | `Users.get_profiles`; `Guild.resolve`, `Guild.get_channel`; `File.authorize_attach`, `File.describe` |
+| File | `Users.get_profiles`; `Guild.resolve`, `Guild.resolve_for_write`; `Auth.lock_session_for_write` (za zaštićene upise, uključujući finalizaciju) |
+| Message | `Users.get_profiles`; `Guild.resolve`, `Guild.resolve_for_write`, `Guild.get_channel`; `File.authorize_attach`, `File.describe`; `Auth.lock_session_for_write` (Auth ne zove Message ni File, pa nema ciklusa) |
 | Real-time | `Auth.verify_access`, `Auth.check_session`; `Guild.resolve`, `Guild.get_channel`, `Guild.list_members`, `Guild.list_user_guilds`; `Message.last_seq` |
-| API sloj | `Auth.verify_access`; `Users.get_profiles`; `Guild.shares_guild`, `Guild.list_members`; `Realtime.filter_online` |
+| API sloj | `Auth.verify_access`, `Auth.lock_session_for_write` (za upise Guild-a, §7.2); `Users.get_profiles`; `Guild.shares_guild`, `Guild.list_members`; `Realtime.filter_online` |
 
 **Message → File** je jedina zavisnost između dva sadržajna modula: prilog se mora proveriti pre upisa poruke. File ne zove Message; brisanje poruka i priloga ide događajem.
 
@@ -1001,13 +1001,18 @@ Brisanje zajednice: trajno, samo Vlasnik, ?confirm=true; briše sve redove
   zajednice u šemi guild + događaj guild.deleted
 ```
 
-Od commit-a promene članstva u `left`, svaka nova provera zaštićene radnje u toj zajednici odbija pristup na svim uređajima (`403 forbidden` preko REST-a). To važi i za autora poruke, foldera ili materijala. Zajednica se određuje iz ciljnog objekta, ne iz tvrdnje klijenta. Za upise se provera važeće sesije i dozvole obavlja i u transakciji upisa: Auth i Guild kroz svoje javne API-je zaključavaju odgovarajuće redove do commit-a, tako da upis ne može proći na osnovu prava koje je konkurentni opoziv već ukinuo. Ako baza nije dostupna, zahtev se odbija sa `503 database_unavailable`, bez izmene i bez zaštićenih podataka.
+Od commit-a promene članstva u `left`, svaka nova provera zaštićene radnje u toj zajednici odbija pristup na svim uređajima (`403 forbidden` preko REST-a). To važi i za autora poruke, foldera ili materijala. Zajednica se određuje iz ciljnog objekta, ne iz tvrdnje klijenta. Rana provera na ulazu nije dovoljna za upis; obavezujuće provere su u istoj transakciji kao i poslovna izmena (§12, odluka 44). Ako baza nije dostupna, zahtev se odbija sa `503 database_unavailable`, bez izmene i bez zaštićenih podataka.
 
 Uklonjen član ostaje kao red sa `left`: njegove poruke zadržavaju autora. WebSocket konekcija mu ostaje otvorena (pripada uređaju, ne zajednici), ali gubi pretplate na kanale te zajednice.
 
 #### Konkurentnost
 
-Sve stanje je u bazi; nema keša. Dodele uloga su retke i serijalizovane primarnim ključem `member_role`.
+**Redosled zaključavanja pri zaštićenom upisu:**
+
+1. `Auth.lock_session_for_write(user_id, sid)` čita red `auth.session` za taj `sid` sa `FOR SHARE`, pa proverava vlasnika, `revoked_at` i `expires_at`. Opoziv menja isti red naredbom `UPDATE`, pa ne može proći između provere i upisa.
+2. `Guild.resolve_for_write(user_id, guild_id, action)` zaključava red `guild.member` za `(guild_id, user_id)` sa `FOR SHARE`, pa proverava `status = 'active'` i čita dozvole iz uloga. Guild pre promene statusa ili dodeljenih uloga uzima `FOR UPDATE` nad **istim redom člana**. Zato redove `member_role` i `role` ne treba posebno zaključavati pri proveri; definicije uloga su fiksne u MVP-u.
+
+Obe metode zahtevaju već otvorenu transakciju pozivaoca i ne otvaraju novu. Brave se drže do njenog commit-a ili rollback-a. Za Message i File poziva ih servis koji vrši upis; za zaštićene izmene u Guild-u API sloj otvara transakciju i poziva Auth, a Guild u njoj proverava dozvolu pozivaoca i menja svoje redove. Obično čitanje i WS dostava koriste `check_session` i `resolve` bez ovih brava.
 
 ---
 
@@ -1039,7 +1044,10 @@ POST /channels/{c}/messages {body, attachments: [resource_id], client_id}
   3. File.authorize_attach(user, guild, resource_ids)
      → svaki resurs postoji, pripada istoj zajednici, a pozivalac ima files.read;
        vraća resource_id, version_id i metapodatke
-  4. BEGIN
+  4. SendMessageService otvara transakciju (user i sid dobija od API sloja):
+       Auth.lock_session_for_write(user, sid)
+       Guild.resolve_for_write(user, guild, write); za priloge proveriti i files.read
+       Ako provera ne uspe: rollback, bez dodele seq, poruke i događaja.
        a. uzeti seq (gore)
        b. INSERT message {id, channel_id, guild_id, seq, author_id, client_id, body}
        c. INSERT attachment za svaki prilog
@@ -1164,8 +1172,8 @@ Klijent nikad ne piše direktno u ključ po hešu. Inače bi mogao da tvrdi tuđ
         razlika → delete(staging), status = 'expired',
                   događaj upload.rejected {reason: hash_mismatch | size_mismatch}
   8. Finalizacija, jedna transakcija:
-       Pre upisa resursa: Auth.check_session(upload.uploaded_by, sid iz complete)
-       i Guild.resolve(upload.uploaded_by, upload.guild_id, files.write), uz zaključavanje (§7.2).
+       Slušalac File modula pre upisa resursa poziva Auth.lock_session_for_write(upload.uploaded_by, sid iz complete),
+              pa Guild.resolve_for_write(upload.uploaded_by, upload.guild_id, files.write) u istoj transakciji (§7.2).
        Sesija ne važi ili nema prava → pending prelazi u expired; nema kopije u files/,
        resursa ni događaja resource.created. Staging uklanja U6. Isto važi za staru
        objavu bez sid. Privremeni kvar baze nije gubitak prava: rollback i ponavljanje po §5.3.
@@ -1330,7 +1338,8 @@ Tri sloja: unutrašnji API-ji modula (pozivi u procesu), događaji (§5.7) i spo
 Auth
   verify_access(token) → {account_id, sid}       // potpis + istek + opoziv (PK upit)
                                                   //   greške: TokenExpired, TokenRevoked
-  check_session(account_id, sid) → važi | TokenRevoked   // bez obnove; za WS i finalizaciju
+  check_session(account_id, sid) → važi | TokenRevoked   // bez zaključavanja; za WS
+  lock_session_for_write(account_id, sid) → važi | TokenRevoked   // u transakciji upisa (§7.2)
   revoke_sessions(account_id)                     // blokada naloga
 
 Users
@@ -1339,7 +1348,8 @@ Users
   get_profiles(user_ids[]) → [{user_id, display_name}]   // bez provere dozvole; pozivalac ju je razrešio
 
 Guild
-  resolve(user_id, guild_id, action) → allow | deny     // jedina tačka provere dozvola
+  resolve(user_id, guild_id, action) → allow | deny     // čitanje, bez zaključavanja
+  resolve_for_write(user_id, guild_id, action) → allow | deny   // ista pravila, uz zaključavanje (§7.2)
   get_channel(channel_id) → {channel_id, guild_id, type, name} | NotFound
   list_members(guild_id) → [{user_id, role}]            // aktivni članovi
   list_user_guilds(user_id) → [guild_id]                // prisustvo
@@ -1611,6 +1621,7 @@ Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhit
 | **Objava događaja samo u transakciji** | test: svaki servis koji objavljuje trajni događaj je `@Transactional`; integracioni test za svaki tok proverava da je red u `platform.event_publication` nastao i nestao |
 | **Idempotentni slušaoci** | za svaki `@ApplicationModuleListener`: isti događaj isporučen 2× → stanje baze isto kao posle 1× |
 | **Događaj se ne gubi pri padu** | test: slušalac baca izuzetak → red ostaje `FAILED`; posle restarta konteksta isporučen i obrisan |
+| **Upis i konkurentni opoziv** | Dve transakcije: ako opoziv sesije, uklanjanje člana ili oduzimanje potrebne dozvole prvi dobije bravu i bude potvrđen, slanje ne menja `last_seq` i ne upisuje poruku ni događaj. Ako slanje prvo zaključa oba reda, promena prava čeka kraj upisa. |
 | **Opoziv bez uspešnog slušaoca** | izazvati pad slušaoca `member.left` odnosno `session.revoked`; bez restarta proveriti REST 403/401, novu WS pretplatu, odbacivanje zaštićenog okvira već u baferu i čišćenje neaktivne veze pri otkucaju. Druga zajednica odnosno druga sesija ostaje dostupna. Pri nedostupnoj bazi nema dostave. |
 | **Autorstvo ne čuva pristup** | bivši član ne može izmeniti svoju poruku, obrisati svoj resurs, dobiti nov URL ni pozvati `complete`. Zaustaviti verifikaciju posle `202`, potvrditi uklanjanje ili opoziv sesije, pa nastaviti: resurs ne nastaje. |
 | **Rok već izdatog URL-a** | proveriti da aplikacija posle opoziva ne izdaje nov URL i da skladište odbija nove zahteve po prvobitnom isteku potpisa: GET posle 300 s, a PUT za `staging/` posle 15 min od izdavanja (§11). |
@@ -1804,6 +1815,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 41 | `202` prihvata zahtev za proveru, ne objavljuje materijal. Pre finalizacije File ponovo proverava sesiju iz zahteva `complete` i dozvolu `files.write` u ciljnoj zajednici (§7.4). | ako je u međuvremenu opozvana sesija ili ukinuto pravo, resurs ne nastaje ni kada su bajtovi već otpremljeni | oslanjanje samo na proveru pri pozivu `complete` |
 | 42 | Opoziv važi od commit-a: uklanjanje člana uskraćuje pristup zajednici na svim uređajima (`403 forbidden`); opoziv sesije uskraćuje pristup samo toj sesiji (`401 token_revoked`). WS proverava pravo i neposredno pre slanja zaštićenog okvira (§7.1–7.5). | pad slušaoca odlaže čišćenje, ne opoziv; otkucaj na 30 s služi proveri neaktivnih veza, nije dodatni rok za dostavu | čekanje na događaj, restart ili istek JWT-a |
 | 43 | Već izdati potpisani URL ne opoziva se pojedinačno: GET važi najduže 300 s od izdavanja, a PUT najduže 15 min od izdavanja i samo za `staging/` (§7.4, §11). | zadržava se direktan prenos iz odluke 12; istek sprečava nov zahtev, ali ne prekida nužno prenos u toku | ponovna provera članstva i sesije na putanji svakog prenosa |
+| 44 | Pri zaštićenom upisu redosled je sesija → članstvo → poslovni upis, u jednoj transakciji (§7.2–7.4). | upis i konkurentni opoziv imaju određen redosled, a obična čitanja ne zahtevaju brave | provera samo pre transakcije ili u zasebnoj transakciji |
 
 ---
 

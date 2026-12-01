@@ -73,6 +73,8 @@ Detaljniju evaluaciju i istraživački rad razvijamo nakon prvog MVP-a.
 
 Prema odluci od 26. novembra 2026, testovi opterećenja i komponentni benchmarkovi uvode se posle prvog pilota/MVP-a; nisu uslov za njegovu implementaciju ili puštanje u pilot. Funkcionalne, bezbednosne, arhitekturne provere i osnovne provere oporavka ostaju deo razvoja MVP-a. Detaljan redosled je u [arhitekturi, §10.5](MVP_arhitektura.md#105-redosled-uvođenja).
 
+Dopuna od 1. decembra 2026 (odluke 45–48, čekaju potvrdu mentora) dodaje u obavezne funkcionalne provere MVP-a: zakasnele događaje kanala, brisanje kanala tokom upisa, reviziju poruke, konkurentan `complete`, prepis staging objekta posle `complete` i nastavak verifikacije posle prekida ([arhitektura, §10.1](MVP_arhitektura.md#101-fitness-funkcije)). Korisnik kroz status otpremanja dobija stanje i razlog neuspeha ([§7.4](MVP_arhitektura.md#74-file)).
+
 ## Poznata ograničenja MVP-a
 
 | Ograničenje | Posledica | Zaštita posle MVP-a |
@@ -80,7 +82,7 @@ Prema odluci od 26. novembra 2026, testovi opterećenja i komponentni benchmarko
 | **Slušalac koji padne ponavlja se tek pri restartu** | Zapis ostaje `FAILED` u `platform.event_publication` do ponovne obrade. Čišćenje podataka ili završetak otpremanja mogu kasniti, ali opoziv pristupa ne čeka restart: REST i WS proveravaju trenutno stanje (§7.1–7.5). | periodično ponovno slanje (`IncompleteEventPublications`) uz okidač po starosti |
 | **Završetak događaja nije u transakciji slušaoca** (Spring Modulith 2.1) | pad između posla slušaoca i oznake završetka znači ponovnu isporuku | idempotentni slušaoci (obavezni); prelazak na 2.2 |
 | **Ponovna upotreba refresh tokena se ne otkriva** | ukraden token se ne razlikuje od običnog nevažećeg | kolona `previous_refresh_token_hash` |
-| **Izmene i brisanja starijih poruka se ne nadoknađuju po `seq`** | posle prekida klijent vidi nove poruke i poslednju stranu; starije izmene tek pri sledećem učitavanju | posebni brojač izmena po kanalu |
+| **Izmene i brisanja starijih poruka se ne nadoknađuju po `seq`** | posle prekida klijent vidi nove poruke i poslednju stranu; starije izmene tek pri sledećem učitavanju. `revision` (§5.9) sprečava vraćanje starijeg stanja, ali ne nadoknađuje propušteno | posebni brojač izmena po kanalu |
 | **Obrisan blob je odmah nepovratan** | greškom obrisan materijal se ne može vratiti | period odlaganja pre brisanja |
 | **Resursi-prilozi ostaju posle brisanja poruke ili kanala** | materijal poslat samo u razgovoru postaje nedostupan kroz interfejs, a zauzima mesto (File ne čita `message.attachment`) | događaj `attachment.removed` i čišćenje |
 | **Nema prenosa vlasništva** | Vlasnik ne može da napusti zajednicu | radnja prenosa |
@@ -88,6 +90,8 @@ Prema odluci od 26. novembra 2026, testovi opterećenja i komponentni benchmarko
 | **Jedna instanca** | restart ili pad prekida uslugu dok se aplikacija ne podigne | više instanci (§13) |
 | **Podaci su na jednom serveru** | gubitak servera znači gubitak podataka | replika baze |
 | **Već izdat potpisani URL ne opoziva se pojedinačno** (odluka 43) | Posle uklanjanja člana ili opoziva sesije, GET važi do 300 s od izdavanja, a PUT do 15 min od izdavanja, samo za `staging/<upload_id>` i bez prava na finalizaciju. Istek sprečava nov zahtev, ali ne prekida nužno prenos u toku. | Ako je potreban opoziv pre isteka, proveravati pravo pristupa pri svakom zahtevu za prenos. |
+| **Zastala verifikacija čeka restart** | pri privremenom kvaru skladišta ili baze otpremanje ostaje `verifying` (vidljivo u `GET /files/uploads/{id}`); ako restart dođe posle isteka U6 (1–2 dana), ishod je `expired` sa `content_missing` | periodično ponovno slanje (§13) |
+| **Svako otpremanje pravi jednu dodatnu kopiju u skladištu** (snimak `verify/`, odluka 48) | dvostruko pisanje pri verifikaciji; za fajlove do konfigurisanog maksimuma prihvatljivo | heš u toku upisa snimka iz aplikacije, ako merenje pokaže problem |
 
 
 ---

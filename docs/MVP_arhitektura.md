@@ -282,14 +282,10 @@ Graf poziva mora biti acikličan.
 | Users | — |
 | Auth | `Users.create_profile` |
 | Guild | `Users.get_profiles` |
-| File | `Users.get_profiles`; `Guild.resolve` |
-| Message | `Users.get_profiles`; `Guild.resolve`, `Guild.get_channel`; `File.authorize_attach`, `File.describe` |
-| Real-time | `Auth.verify_access`; `Guild.resolve`, `Guild.get_channel`, `Guild.list_members`, `Guild.list_user_guilds`; `Message.last_seq` |
-| API sloj | `Auth.verify_access`; `Users.get_profiles`; `Guild.shares_guild`, `Guild.list_members`; `Realtime.filter_online` |
-| Message | `Users.get_profiles`; `Guild.resolve`, `Guild.get_channel`; `File.authorize_attach`, `File.describe` |
 | File | `Users.get_profiles`; `Guild.resolve`; `Auth.check_session` (pri finalizaciji otpremanja; Auth ne poziva File, pa nema ciklusa) |
+| Message | `Users.get_profiles`; `Guild.resolve`, `Guild.get_channel`; `File.authorize_attach`, `File.describe` |
 | Real-time | `Auth.verify_access`, `Auth.check_session`; `Guild.resolve`, `Guild.get_channel`, `Guild.list_members`, `Guild.list_user_guilds`; `Message.last_seq` |
-| API sloj | `Auth.verify_access` |
+| API sloj | `Auth.verify_access`; `Users.get_profiles`; `Guild.shares_guild`, `Guild.list_members`; `Realtime.filter_online` |
 
 **Message → File** je jedina zavisnost između dva sadržajna modula: prilog se mora proveriti pre upisa poruke. File ne zove Message; brisanje poruka i priloga ide događajem.
 

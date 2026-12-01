@@ -77,7 +77,7 @@ Prema odluci od 26. novembra 2026, testovi opterećenja i komponentni benchmarko
 
 | Ograničenje | Posledica | Zaštita posle MVP-a |
 |---|---|---|
-| **Slušalac koji padne ponavlja se tek pri restartu** | do restarta posledica izostaje: npr. podaci obrisanog kanala ostaju, otpremanje ostaje nezavršeno, uklonjen član i dalje prima događaje kanala. Neuspeli događaji su vidljivi u `platform.event_publication` sa statusom `FAILED` | periodično ponovno slanje (`IncompleteEventPublications`) uz okidač po starosti |
+| **Slušalac koji padne ponavlja se tek pri restartu** | Zapis ostaje `FAILED` u `platform.event_publication` do ponovne obrade. Čišćenje podataka ili završetak otpremanja mogu kasniti, ali opoziv pristupa ne čeka restart: REST i WS proveravaju trenutno stanje (§7.1–7.5). | periodično ponovno slanje (`IncompleteEventPublications`) uz okidač po starosti |
 | **Završetak događaja nije u transakciji slušaoca** (Spring Modulith 2.1) | pad između posla slušaoca i oznake završetka znači ponovnu isporuku | idempotentni slušaoci (obavezni); prelazak na 2.2 |
 | **Ponovna upotreba refresh tokena se ne otkriva** | ukraden token se ne razlikuje od običnog nevažećeg | kolona `previous_refresh_token_hash` |
 | **Izmene i brisanja starijih poruka se ne nadoknađuju po `seq`** | posle prekida klijent vidi nove poruke i poslednju stranu; starije izmene tek pri sledećem učitavanju | posebni brojač izmena po kanalu |
@@ -87,6 +87,8 @@ Prema odluci od 26. novembra 2026, testovi opterećenja i komponentni benchmarko
 | **Prisustvo i brojači ograničenja brzine se gube pri restartu** | kratko pogrešno „van mreže"; ograničenja kreću od nule | deljeno stanje kod više instanci |
 | **Jedna instanca** | restart ili pad prekida uslugu dok se aplikacija ne podigne | više instanci (§13) |
 | **Podaci su na jednom serveru** | gubitak servera znači gubitak podataka | replika baze |
+| **Već izdat potpisani URL ne opoziva se pojedinačno** (odluka 43) | Posle uklanjanja člana ili opoziva sesije, GET važi do 300 s od izdavanja, a PUT do 15 min od izdavanja, samo za `staging/<upload_id>` i bez prava na finalizaciju. Istek sprečava nov zahtev, ali ne prekida nužno prenos u toku. | Ako je potreban opoziv pre isteka, proveravati pravo pristupa pri svakom zahtevu za prenos. |
+
 
 ---
 

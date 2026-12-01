@@ -17,6 +17,7 @@
 Osnovne odluke donesene 23.11.2026.
 22.a/b/c i 40-44 donesene 01.12.2026.
 45–48 dodate 01.12.2026 kao dopune postojećih odluka (12, 17, 44 i §6.2); nijedna usvojena odluka nije zamenjena. Čekaju potvrdu mentora; učesnike i proveru usaglašenosti upisati pri potvrdi.
+49–50 dodate 01.12.2026 kao dopune (odluka 14 i §7.2); čekaju potvrdu mentora.
 
 | # | Odluka | Razlog | Odbačena alternativa |
 |---|---|---|---|
@@ -33,7 +34,7 @@ Osnovne odluke donesene 23.11.2026.
 | 11 | Skladište fajlova iza interfejsa `BlobStore` sa ugovorom U1–U9; Garage (S3) kao referentna implementacija | aplikacija ne zavisi od dobavljača ni protokola; zamena skladišta je nova implementacija, ne izmena tokova. Garage: otvoren kod, jedan čvor, ispunjava ugovor | S3 API direktno u File modulu; lokalni disk; RustFS i SeaweedFS kao referentna implementacija (nisu potrebni) |
 | 12 | Direktan prenos preko potpisanih URL-ova, staging pa verifikacija | aplikacija ne prenosi bajtove; klijent ne može da prepiše tuđ sadržaj | prenos kroz aplikaciju; direktan upis u ključ po hešu |
 | 13 | Deduplikacija po SHA-256, klijent uvek otprema | ušteda prostora bez curenja pristupa | preskakanje otpremanja za poznat heš |
-| 14 | Trajno brisanje; blob se briše odmah ako nema referenci | jednostavnost; FK sprečava trku | korpa; brisanje sa odlaganjem |
+| 14 | Trajno brisanje; blob se briše odmah ako nema referenci | jednostavnost; FK sprečava trku (u bazi; za objekat u skladištu dopunjeno odlukom 49) | korpa; brisanje sa odlaganjem |
 | 15 | Poruka se briše kao oznaka, `body` se prazni | `seq` bez rupa; tekst se ne čuva | brisanje reda |
 | 16 | `seq` po kanalu iz `channel_state` | nadoknada i nepročitano poređenjem brojeva | globalna sekvenca; vreme |
 | 17 | `channel_state` nastaje na `channel.created`, upsert pri slanju | `read_state` FK ne puca na praznom kanalu | samo pri prvoj poruci |
@@ -71,6 +72,8 @@ Osnovne odluke donesene 23.11.2026.
 | 46 | `message.revision` raste pri svakoj izmeni i brisanju; događaji i REST ga nose; klijent primenjuje samo veću reviziju, a brisanje je konačno; izmena obrisane poruke vraća `409 message_deleted` (§5.9, §7.3). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | zakasneli `message.edited` ne vraća stariji tekst niti tekst obrisane poruke; jeftino (jedna kolona) | poređenje `edited_at`; brojač izmena po kanalu (posle MVP-a); optimističko zaključavanje |
 | 47 | Otpremanje dobija međustanje `verifying`: `pending → verifying → completed / expired`. `expired` i dalje pokriva istek i neuspelu verifikaciju (§6.7); razlog je u novoj koloni `failure_reason`. Samo prvi `complete` (uslovni `UPDATE`) objavljuje `upload.completed`; ostali vraćaju trenutno stanje (§6.7, §7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | jedna verifikacija po otpremanju; korisnik dobija tačan razlog neuspeha kroz `GET /files/uploads/{id}`; nastavak posle prekida iz stanja u bazi; postojeće značenje `expired` i greška `410 upload_expired` ostaju | događaj za svaki `complete` uz idempotentan slušalac; poseban status `failed` (menja usvojeno značenje `expired`); brava u memoriji |
 | 48 | Veličina i heš se proveravaju nad snimkom `verify/<upload_id>` (`copy` iz `staging/`), za koji se ne izdaje potpisan URL; u `files/` se kopira samo snimak (§3.4, §7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | već izdat PUT URL ne može da promeni sadržaj između provere i kopije, pa deduplikacija ne širi neproveren sadržaj; koristi samo standardne S3 operacije, bez novog zahteva prema implementaciji skladišta | uslovna kopija po ETag-u (kod običnog upisa ETag je MD5, čiju koliziju napadač može sam da napravi); S3 verzionisanje objekata (nije deo ugovora U1–U9 i ne podržava ga svaka S3-kompatibilna implementacija); prenos kroz aplikaciju; opoziv potpisanog URL-a (odluka 43) |
+| 49 | Objekat `files/<h>` briše slušalac `resource.deleted` pod bravom reda `blob`, samo ako blob nema referenci; red se briše tek posle objekta. Finalizacija zaključava isti red (`ON CONFLICT DO UPDATE`) i pod bravom proverava objekat (§7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | naknadno brisanje ne može da ukloni ponovo upotrebljen sadržaj; red bez referenci je zapis za oporavak kroz postojeći outbox; dopunjuje odluku 14 | brisanje objekta posle commit-a bez brave (dosadašnji tok) |
+| 50 | Ponovljen `join` aktivnog člana: `200`, uloga se čuva, bez događaja. Član u `left` ulazi ponovo preko važećeg poziva kao Član (`201`). Bez sistema zabrana (§7.2). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | ponovljen zahtev ne menja ulogu; povratak ne vraća ranija prava; povratak sprečava opoziv poziva | resetovanje uloge pri svakom `join`; zabrana ponovnog ulaska |
 
 ---
 

@@ -1,7 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** arhitekturni predlog za tim, ne opis implementiranog sistema.
-> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`) i 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture). Dopuna: opoziv pristupa preko REST-a i WebSocket-a; ograničenje potpisanih URL-ova čeka potvrdu mentora (§11).
+> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`) i 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture). Dopuna: opoziv pristupa preko REST-a i WebSocket-a; usvojeno ograničenje opoziva već izdatih potpisanih URL-ova (§11).
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
 ## Sadržaj
@@ -1185,7 +1185,7 @@ Staging objekte koje niko ne završi briše istek po prefiksu u skladištu (§3.
   4. 302 na potpisan URL; pregledač preuzima direktno sa blob.<domen>
 ```
 
-Ključ je heš, pa ime i tip dolaze iz potpisanih zaglavlja. Posle opoziva ne izdaje se nov URL. Za prethodno izdate GET i PUT URL-ove vidi ograničenje za potvrdu mentora u §11.
+Ključ je heš, pa ime i tip dolaze iz potpisanih zaglavlja. Posle opoziva ne izdaje se nov URL. Za prethodno izdate GET i PUT URL-ove važe rokovi iz §11 (odluka 43).
 
 #### Folderi
 
@@ -1588,7 +1588,7 @@ Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhit
 | **Događaj se ne gubi pri padu** | test: slušalac baca izuzetak → red ostaje `FAILED`; posle restarta konteksta isporučen i obrisan |
 | **Opoziv bez uspešnog slušaoca** | izazvati pad slušaoca `member.left` odnosno `session.revoked`; bez restarta proveriti REST 403/401, novu WS pretplatu, odbacivanje zaštićenog okvira već u baferu i čišćenje neaktivne veze pri otkucaju. Druga zajednica odnosno druga sesija ostaje dostupna. Pri nedostupnoj bazi nema dostave. |
 | **Autorstvo ne čuva pristup** | bivši član ne može izmeniti svoju poruku, obrisati svoj resurs, dobiti nov URL ni pozvati `complete`. Zaustaviti verifikaciju posle `202`, potvrditi uklanjanje ili opoziv sesije, pa nastaviti: resurs ne nastaje. |
-| **Rok već izdatog URL-a** | za predlog iz §11 proveriti da opoziv ne izdaje novi URL i da skladište odbija novi GET po prvobitnom isteku, ne tek 300 s posle opoziva. |
+| **Rok već izdatog URL-a** | proveriti da aplikacija posle opoziva ne izdaje nov URL i da skladište odbija nove zahteve po prvobitnom isteku potpisa: GET posle 300 s, a PUT za `staging/` posle 15 min od izdavanja (§11). |
 | **`seq` bez rupa** | 50 konkurentnih slanja u isti kanal → `seq` 1…50, bez rupa i duplikata |
 | **Moduli ne zavise od implementacije skladišta** | ArchUnit: AWS SDK samo u `file.internal.blob.s3`; ostatak koda vidi samo `BlobStore`; testovi modula prolaze sa `InMemoryBlobStore` |
 | **Ugovor skladišta** | ugovorni test (contract test, isti skup testova za svaku implementaciju interfejsa) prolazi nad `InMemoryBlobStore` i nad `S3BlobStore` sa Garage-om u Testcontainers-u (biblioteka koja u testu podiže kontejner). Pokriva U1–U5 i U9, uključujući istek potpisanog URL-a i odbijanje pogrešne veličine; U6–U8 se proveravaju jednom, pri izboru implementacije |
@@ -1726,7 +1726,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | **Jedna instanca** | restart ili pad prekida uslugu dok se aplikacija ne podigne | više instanci (§13) |
 | **Podaci su na jednom serveru** | gubitak servera znači gubitak podataka | replika baze |
 
-**Za izričitu potvrdu mentora — već izdati potpisani URL-ovi (predlog, nije usvojeno).** Da li MVP sme da zadrži direktan prenos bez pojedinačnog opoziva URL-a? Ako se predlog prihvati, svako ko poseduje ranije izdat GET URL može da započne preuzimanje postojećeg objekta do prvobitnog isteka: **najduže 300 s od izdavanja**, ne od uklanjanja člana ili opoziva sesije. Istek odbija nov zahtev, ali ne garantuje prekid prenosa koji je skladište već prihvatilo. Ranije izdat PUT URL može se koristiti najduže **15 min od izdavanja**, samo za odobreni `staging/<upload_id>`; to ne daje pravo na finalizaciju. Ako je potreban opoziv pre isteka, pravo se mora proveravati i na putanji prenosa; samo kraći rok ne daje takvu garanciju.
+**Već izdati potpisani URL-ovi (odluka 43).** MVP ne opoziva pojedinačne potpisane URL-ove. Svako ko poseduje ranije izdat GET URL može da započne preuzimanje postojećeg objekta do prvobitnog isteka: **najduže 300 s od izdavanja**, ne od uklanjanja člana ili opoziva sesije. Istek odbija nov zahtev, ali ne garantuje prekid prenosa koji je skladište već prihvatilo. Ranije izdat PUT URL može se koristiti najduže **15 min od izdavanja**, samo za odobreni `staging/<upload_id>`; to ne daje pravo na finalizaciju. Ako je potreban opoziv pre isteka, pravo se mora proveravati i na putanji prenosa; samo kraći rok ne daje takvu garanciju.
 
 ---
 
@@ -1776,8 +1776,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 40 | Autorstvo ne zamenjuje aktivno članstvo: bivši član ne može da izmeni ili obriše svoju poruku, obriše svoj materijal, obnovi URL za otpremanje niti pozove `complete` (§7.2–7.4, §8.2). Pri upisu se pravo potvrđuje u istoj transakciji. | ranije autorstvo ostaje zabeleženo, ali ne čuva pravo izmene posle uklanjanja | dozvola samo na osnovu identiteta autora ili otpremaoca |
 | 41 | `202` prihvata zahtev za proveru, ne objavljuje materijal. Pre finalizacije File ponovo proverava sesiju iz zahteva `complete` i dozvolu `files.write` u ciljnoj zajednici (§7.4). | ako je u međuvremenu opozvana sesija ili ukinuto pravo, resurs ne nastaje ni kada su bajtovi već otpremljeni | oslanjanje samo na proveru pri pozivu `complete` |
 | 42 | Opoziv važi od commit-a: uklanjanje člana uskraćuje pristup zajednici na svim uređajima (`403 forbidden`); opoziv sesije uskraćuje pristup samo toj sesiji (`401 token_revoked`). WS proverava pravo i neposredno pre slanja zaštićenog okvira (§7.1–7.5). | pad slušaoca odlaže čišćenje, ne opoziv; otkucaj na 30 s služi proveri neaktivnih veza, nije dodatni rok za dostavu | čekanje na događaj, restart ili istek JWT-a |
-
-**Otvoreno za potvrdu mentora — nije usvojena odluka:** Da li prihvatiti da već izdati potpisani URL ostane upotrebljiv do prvobitnog isteka: GET najduže **300 s od izdavanja**, a PUT najduže **15 min od izdavanja** i samo za `staging/`? Istek sprečava nov zahtev, ali ne garantuje prekid prenosa koji je već počeo. Ovo ograničenje direktnog prenosa iz odluke 12 opisano je u §11.
+| 43 | Već izdati potpisani URL ne opoziva se pojedinačno: GET važi najduže 300 s od izdavanja, a PUT najduže 15 min od izdavanja i samo za `staging/` (§7.4, §11). | zadržava se direktan prenos iz odluke 12; istek sprečava nov zahtev, ali ne prekida nužno prenos u toku | ponovna provera članstva i sesije na putanji svakog prenosa |
 
 ---
 

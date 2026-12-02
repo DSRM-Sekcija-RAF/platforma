@@ -1,8 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** arhitekturni predlog za tim, ne opis implementiranog sistema.
-> **I2:** određeno je ko proverava pravo na prikaz liste članova (§4.3, §7.5, §8.1–8.2).
-> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`), 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture) i 29. novembra 2026 (odgovornost za registraciju, prikaz tuđeg profila i spajanje prisustva; usaglašen graf zavisnosti §4.3), opoziv pristupa preko REST-a i WebSocket-a; usvojeno ograničenje opoziva već izdatih potpisanih URL-ova (§11). Precizirano je zaključavanje pri upisu (§7.2–7.4), uključujući konkurentne promene članstva i proveru prava pri brisanju resursa (§6.13). Dopuna od 1. decembra 2026 (odluke 45–48, čekaju potvrdu mentora): redosled različitih događaja i brisanje (§5.9, §7.2, §7.3) i završavanje otpremanja (§7.4). Dopuna od 1. decembra 2026 (odluke 49–50, čekaju potvrdu mentora): brisanje i ponovna upotreba blob-a (§7.4) i ponovni ulazak u zajednicu (§7.2). Dopuna od 1. decembra 2026: pravila ispravnosti podataka (§6.13, §7.3); veza otpremanja sa ciljnim folderom bez FK (odluka 51, čeka potvrdu mentora). Ispravke posle pregleda PR-a (odluke 52–55, čekaju potvrdu mentora): pravo na listu članova, redosled brava, brisanje resursa, obaveštenje o brisanju kanala svim članovima (§5.9, §7.5) i kopija pri finalizaciji van transakcije (§7.4).
+> **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`), 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture) i 29. novembra 2026 (odgovornost za registraciju, prikaz tuđeg profila i spajanje prisustva; usaglašen graf zavisnosti §4.3), opoziv pristupa preko REST-a i WebSocket-a; usvojeno ograničenje opoziva već izdatih potpisanih URL-ova (§11). Precizirano je zaključavanje pri upisu (§7.2–7.4), uključujući konkurentne promene članstva i proveru prava pri brisanju resursa (§6.13). Dopuna od 1. decembra 2026 (odluke 45–48, čekaju potvrdu mentora): redosled različitih događaja i brisanje (§5.9, §7.2, §7.3) i završavanje otpremanja (§7.4). Dopuna od 1. decembra 2026 (odluke 49–50, čekaju potvrdu mentora): brisanje i ponovna upotreba blob-a (§7.4) i ponovni ulazak u zajednicu (§7.2). Dopuna od 1. decembra 2026: pravila ispravnosti podataka (§6.13, §7.3); veza otpremanja sa ciljnim folderom bez FK (odluka 51, čeka potvrdu mentora). Dopuna od 2. decembra 2026, posle pregleda PR-a (odluke 52–55, čekaju potvrdu mentora): pravo na listu članova, redosled brava, brisanje resursa, obaveštenje o brisanju kanala svim članovima (§5.9, §7.5) i kopija pri finalizaciji van transakcije (§7.4).
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
 ## Sadržaj
@@ -160,7 +159,7 @@ SendMessageService
   1. Guild.resolve(user, guild, write)        → nema prava: 403
   2. validacija tela i priloga (File.authorize_attach)
   3. BEGIN
-       Auth.lock_session_for_write(user, sid) → Guild.resolve_for_write(user, guild, write)
+       Auth.lock_session_for_write(user, sid) → Guild.resolve_for_write(user, guild, write) → Guild.lock_channel_for_write(channel)
        uzmi seq → INSERT message → INSERT attachment
        objavi message.posted  (upis u platform.event_publication)
      COMMIT
@@ -209,7 +208,7 @@ Sadržaj fajlova (blob-ovi) čuva se van baze, u skladištu fajlova. Aplikacija 
 | U2 | **Potpisan URL za upis**: privremen, za jedan ključ, ograničen na najavljenu veličinu | pregledač otprema direktno; aplikacija ne prenosi bajtove |
 | U3 | **Potpisan URL za čitanje** sa zaglavljima koja zadaje aplikacija (`Content-Disposition`, `Content-Type`) | ključ je heš, pa ime i tip dolaze iz potpisa |
 | U4 | **Atomičan upis, čitanje posle upisa**: objekat je vidljiv ceo ili nikako; `stat` odmah posle upisa vidi objekat | verifikacija ne sme da pročita poluupisan fajl |
-| U5 | **Rad sa servera**: `stat`, `open` (čitanje toka), `copy`, `delete` | verifikacija heša, prelazak iz `staging/` u `files/`, brisanje |
+| U5 | **Rad sa servera**: `stat`, `open` (čitanje toka), `copy`, `delete` | snimak `staging/` → `verify/`, provera heša nad snimkom, kopija `verify/` → `files/`, brisanje |
 | U6 | **Istek po prefiksu**: objekti pod `staging/` i `verify/` se sami brišu posle zadatog roka (1 dan) | aplikacija nema pozadinske poslove; nezavršena otpremanja i zaostali snimci ne smeju da ostanu zauvek |
 | U7 | **Poseban domen** `blob.<domen>` sa zaglavljima `X-Content-Type-Options: nosniff` i `Content-Disposition: attachment` | otpremljen HTML ili SVG ne može da izvrši skriptu u kontekstu aplikacije (XSS — Cross-Site Scripting, ubacivanje tuđe skripte u stranicu) |
 | U8 | **CORS** (Cross-Origin Resource Sharing, dozvola pregledaču da sa stranice aplikacije šalje zahteve drugom domenu) za domen aplikacije | pregledač otprema direktno na `blob.<domen>` |
@@ -378,7 +377,7 @@ Stanja reda: `PUBLISHED` (upisan, čeka) → `PROCESSING` (slušalac radi; broj 
 
 **Zašto je idempotentnost obavezna u verziji 2.1.** Slušalac radi u svojoj transakciji, a oznaka završetka se upisuje posle nje. Ako aplikacija padne između, posao slušaoca je commit-ovan, a red nije završen; pri restartu se isporučuje ponovo. (Verzija 2.2 ovo spaja u istu transakciju; prelazak je planiran posle njenog izdanja, §12.)
 
-Način idempotentnosti po slušaocu je deo kataloga (§5.6). Opšte tehnike:
+Način idempotentnosti po slušaocu je deo kataloga (§5.7). Opšte tehnike:
 
 - uslov po stanju: `UPDATE upload SET status = 'completed' WHERE id = :id AND status = 'verifying'`;
 - `INSERT … ON CONFLICT DO NOTHING`;
@@ -445,7 +444,7 @@ Svaki događaj nosi `guild_id` kad pripada zajednici. Imena su u obliku `objekat
 | `channel.created` | Guild | `guild_id, channel_id, name, position` | Message: pravi `channel_state` (`last_seq = 0`) samo ako kanal još postoji; Real-time: javlja klijentima | brava kanala + `ON CONFLICT DO NOTHING`; obrisan kanal → ništa (§5.9) |
 | `channel.updated` | Guild | `guild_id, channel_id, name, position` | Real-time: javlja klijentima | prikaz |
 | `channel.deleted` | Guild | `guild_id, channel_id` | Message: briše poruke, priloge, `channel_state`, `read_state`; Real-time: javlja svim aktivnim članovima zajednice i odjavljuje pretplate | brisanje po `channel_id`; posle commit-a brisanja nema novih upisa za kanal (§5.9) |
-| `guild.deleted` | Guild | `guild_id` | Message i File: brišu sve po `guild_id`; Real-time: zatvara pretplate | brisanje po `guild_id` |
+| `guild.deleted` | Guild | `guild_id` | Message: briše sve po `guild_id`; File: briše sve po `guild_id` osim redova `blob`, pa čisti blob-ove bez referenci (§7.4); Real-time: zatvara pretplate | brisanje po `guild_id` |
 | `message.posted` | Message | `guild_id, channel_id, message, attachments[], seq` | Real-time: dostava pretplaćenima | klijent ignoriše poznat `seq` |
 | `message.edited` | Message | `guild_id, channel_id, message_id, seq, body, edited_at, revision` | Real-time: dostava | klijent primenjuje samo veću `revision` (§5.9) |
 | `message.deleted` | Message | `guild_id, channel_id, message_id, seq, deleted_at, revision` | Real-time: dostava | veća `revision`; brisanje je konačno (§5.9) |
@@ -843,7 +842,7 @@ Između šema nema FK; veza je `uuid` kolona sa istim id-jem. Cena: baza ne gara
 | `message.author_id`, `deleted_by`, `read_state.user_id` | `users.profile` | poruka ostaje; autor se prikazuje kao bivši član |
 | `message.attachment.resource_id`, `version_id` | `file.resource`, `file.resource_version` | prikaz „materijal je obrisan" |
 | `file.*.created_by`, `added_by`, `uploaded_by` | `users.profile` | ostaje; prikaz „bivši član" |
-| `guild_id` u `message` i `file` | `guild.guild` | `guild.deleted` → Message i File brišu sve po `guild_id` |
+| `guild_id` u `message` i `file` | `guild.guild` | `guild.deleted` → Message i File brišu sve po `guild_id`; redovi `blob` ostaju do čišćenja (§7.4) |
 
 ### 6.10. Upisi po tokovima
 
@@ -858,7 +857,7 @@ Korak sa „transakcija" je sve-ili-ništa.
 | nova zajednica (transakcija) | `guild.guild`, tri reda `guild.role`, `guild.member` i `guild.member_role` (Vlasnik), `guild.channel` „opšte", `platform.event_publication` (`channel.created`) |
 | slušalac `channel.created` | `message.channel_state` (`last_seq = 0`) |
 | pozivni link | `guild.invite` |
-| ulazak preko linka (transakcija) | `guild.member`, `guild.member_role` (uloga sa `is_default`), `event_publication` (`member.joined`) |
+| ulazak preko linka (transakcija) | `guild.member`, `guild.member_role` (uloga sa `is_default`), `event_publication` (`member.joined`); ponovljen ulazak aktivnog člana ne upisuje ništa |
 
 **Poruka sa prilogom**
 
@@ -868,7 +867,7 @@ Korak sa „transakcija" je sve-ili-ništa.
 | pregledač otprema u skladište fajlova | ništa u bazi |
 | `complete` (transakcija, samo prvi uspešan poziv) | `upload.status = verifying`, `event_publication` (`upload.completed`) |
 | snimak za verifikaciju | ništa u bazi; `verify/<upload_id>` u skladištu |
-| finalizacija (transakcija) | `file.blob` (ako heš ne postoji), `resource`, `resource_version`, `current_version_id`, `upload.status = completed`, `event_publication` (`resource.created`) |
+| finalizacija (transakcija) | `file.blob` (upis ili brava postojećeg reda, `ON CONFLICT DO UPDATE`), `resource`, `resource_version`, `current_version_id`, `upload.status = completed`, `event_publication` (`resource.created`) |
 | neuspela verifikacija (transakcija) | `upload.status = expired`, `failure_reason`, `event_publication` (`upload.rejected`) |
 | slanje poruke (transakcija) | `channel_state.last_seq + 1`, `message`, `attachment`, `event_publication` (`message.posted`) |
 | Real-time dostavi | red `event_publication` se briše |
@@ -1106,7 +1105,7 @@ Uklonjen član ostaje kao red sa `left`: njegove poruke zadržavaju autora. WebS
 **Redosled zaključavanja pri zaštićenom upisu:**
 
 1. `Auth.lock_session_for_write(user_id, sid)` čita red `auth.session` za taj `sid` sa `FOR SHARE`, pa proverava vlasnika, `revoked_at` i `expires_at`. Opoziv menja isti red naredbom `UPDATE`, pa ne može proći između provere i upisa.
-2. `Guild.resolve_for_write(user_id, guild_id, action)` zaključava red `guild.member` za `(guild_id, user_id)` sa `FOR SHARE`, pa proverava `status = 'active'` i čita dozvole iz uloga. Ako Guild u istom zahtevu menja status ili ulogu tog člana, njegova interna provera odmah uzima `FOR UPDATE` umesto `FOR SHARE` i pod tom bravom proverava pravo; na istom redu ne prelazi se sa slabije na jaču bravu. Zato redove `member_role` i `role` ne treba posebno zaključavati pri proveri; definicije uloga su fiksne u MVP-u.
+2. `Guild.resolve_for_write(user_id, guild_id, action)` zaključava red `guild.member` za `(guild_id, user_id)` sa `FOR SHARE`, pa proverava `status = 'active'` i čita dozvole iz uloga. Ako Guild u istom zahtevu menja status ili ulogu tog člana, njegova interna provera odmah uzima `FOR UPDATE` umesto `FOR SHARE` i pod tom bravom proverava pravo; na istom redu ne prelazi se sa slabije na jaču bravu. Uloge se čitaju posebnom naredbom posle brave: u READ COMMITTED jedna naredba koja zaključava red člana i spaja uloge posle čekanja ne vidi ulogu dodeljenu u međuvremenu. Zato redove `member_role` i `role` ne treba posebno zaključavati pri proveri; definicije uloga su fiksne u MVP-u.
 
 3. `Guild.lock_channel_for_write(channel_id)` čita red `guild.channel` sa `FOR KEY SHARE` i vraća `guild_id` ili `NotFound`. Brava se ne sukobljava sa preimenovanjem i promenom pozicije (`UPDATE` bez izmene ključa), nego samo sa brisanjem reda. Zove je svaki upis u Message koji se odnosi na kanal i slušalac `channel.created` (§5.9, §7.3). Deljena je, pa istovremena slanja u isti kanal ne čekaju jedno drugo zbog nje.
 
@@ -1167,12 +1166,12 @@ Ponovljen zahtev sa istim (author_id, client_id): UNIQUE pada, transakcija se
 
 ```
 PATCH /messages/{id} {body}     aktivan član, autor i write
-  transakcija: lock_session_for_write → resolve_for_write(write) → lock_channel_for_write
+  transakcija: lock_session_for_write → resolve_for_write(write) → lock_channel_for_write (NotFound: 404 channel_not_found)
     UPDATE message SET body = :b, edited_at = now(), revision = revision + 1
      WHERE id = :id AND author_id = :u AND deleted_at IS NULL
      RETURNING seq, revision
     1 red    → događaj message.edited {message_id, seq, body, edited_at, revision}; 200
-    0 redova → poruka obrisana: 409 message_deleted; nije autor: 403; ne postoji: 404
+    0 redova → poruka obrisana: 409 message_deleted; nije autor: 403; ne postoji: 404 message_not_found
 
 DELETE /messages/{id}           aktivan član: (autor i write) ili message.manage
   ista transakcija i iste brave
@@ -1303,7 +1302,7 @@ Klijent nikad ne piše direktno u ključ po hešu. Inače bi mogao da tvrdi tuđ
   5. Klijent PUT-uje bajtove na upload_url (blob.<domen>)
      URL istekao → POST /files/uploads/{id}/upload-url daje nov samo otpremaocu
      sa files.write dok otpremanje ima status pending i rok nije istekao
-     (inače 409 upload_not_pending, odnosno 410 upload_expired)
+     (rok istekao ili expired: 410 upload_expired; verifying ili completed: 409 upload_not_pending)
   6. POST /files/uploads/{id}/complete
      transakcija: Auth.lock_session_for_write(user, sid)
                   → Guild.resolve_for_write(user, upload.guild_id, files.write); pozivalac = otpremalac
@@ -1509,7 +1508,7 @@ Ponovna autentifikacija: klijent šalje {type: "auth", token} pre token_exp;
 
 Pretplata:
   1. {type: "subscribe", channel_id, after_seq?}
-  2. Proveriti važenje sesije; Guild.get_channel + Guild.resolve(user, guild, read) → deny: {type: "error", code: "forbidden"}
+  2. Proveriti važenje sesije (opozvana: zatvoriti 4006); Guild.get_channel + Guild.resolve(user, guild, read) → deny: {type: "error", code: "forbidden"}
   3. dodati u mapu channel_id → conn_id
   4. {type: "subscribed", channel_id, last_seq}
      ako je last_seq > after_seq, klijent nadoknađuje preko REST-a
@@ -1538,9 +1537,9 @@ Ako slušalac `member.left` ili `session.revoked` zakaže, naredna zaštićena d
 |---|---|
 | `session.revoked` | zatvoriti konekcije sesije (4006) |
 | `member.left` | ukloniti pretplate korisnika na kanale zajednice → `unsubscribed {reason}` |
-| `member.role_changed` | ponovo razrešiti `read` za pretplate korisnika u zajednici |
+| `member.role_changed` | ponovo razrešiti `read` za pretplate korisnika u zajednici; bez `read` → `unsubscribed {reason: forbidden}` |
 | `channel.deleted` | dostaviti `channel.deleted` konekcijama aktivnih članova zajednice; ukloniti sve pretplate kanala → `unsubscribed {reason: channel_deleted}` |
-| `guild.deleted` | ukloniti sve pretplate zajednice |
+| `guild.deleted` | ukloniti sve pretplate zajednice → `unsubscribed {reason: guild_deleted}` |
 
 #### Prisustvo
 
@@ -1672,7 +1671,7 @@ Okviri su JSON `{type, ...}`. Klijent šalje samo kontrolne okvire; sve što men
 | | `pong` | — |
 | server → klijent | `ready` | `conn_id` |
 | | `subscribed` | `channel_id, last_seq` |
-| | `unsubscribed` | `channel_id, reason` |
+| | `unsubscribed` | `channel_id, reason` (`left`, `removed`, `forbidden`, `channel_deleted`, `guild_deleted`) |
 | | `event` | `name` (iz §5.7), `data` |
 | | `presence` | `user_id, online` |
 | | `ping` | — |
@@ -1759,9 +1758,9 @@ Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pre
 | 409 | `folder_not_empty` | brisanje foldera sa sadržajem | File |
 | 409 | `folder_cycle` | premeštanje u sopstvenog potomka | File |
 | 409 | `message_deleted` | izmena obrisane poruke | Message |
-| 409 | `upload_not_pending` | nov URL za otpremanje posle `complete` ili ishoda | File |
+| 409 | `upload_not_pending` | nov URL za otpremanje u stanju `verifying` ili `completed` | File |
 | 410 | `invite_invalid` | poziv istekao ili opozvan, i za već aktivnog člana | Guild |
-| 410 | `upload_expired` | `complete` posle roka ili posle neuspele verifikacije (`failure_reason`) | File |
+| 410 | `upload_expired` | `complete` ili nov URL za otpremanje posle roka ili posle neuspele verifikacije (`failure_reason`) | File |
 | 413 | `file_too_large` | veličina iznad maksimuma, pre prenosa | File |
 | 422 | `content_too_long` | poruka duža od 4.000 znakova (`max`) | Message |
 | 422 | `message_empty` | ni teksta ni priloga | Message |
@@ -1779,7 +1778,7 @@ Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pre
 |---|---|---|
 | potpisan URL istekao | skladište fajlova (kod S3: 403) | zatraži nov URL (`/upload-url`) |
 | veličina pri upisu ne odgovara potpisu | skladište fajlova odbija | prijavi grešku, ponovi otpremanje |
-| heš ili veličina ne odgovaraju, nedostaje sadržaj, opozvano pravo | događaj `upload.rejected` preko WS i `status = expired` u `GET /files/uploads/{id}` | prikaži razlog iz `failure_reason` (§7.4) |
+| heš ili veličina ne odgovaraju, nedostaje sadržaj, opozvano pravo, obrisan ciljni folder | događaj `upload.rejected` preko WS i `status = expired` u `GET /files/uploads/{id}` | prikaži razlog iz `failure_reason` (§7.4) |
 
 ### 9.4. WebSocket kodovi zatvaranja
 
@@ -1859,9 +1858,9 @@ Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhit
 | **Objava događaja samo u transakciji** | test: svaki servis koji objavljuje trajni događaj je `@Transactional`; integracioni test za svaki tok proverava da je red u `platform.event_publication` nastao i nestao |
 | **Idempotentni slušaoci** | za svaki `@ApplicationModuleListener`: isti događaj isporučen 2× → stanje baze isto kao posle 1× |
 | **Događaj se ne gubi pri padu** | test: slušalac baca izuzetak → red ostaje `FAILED`; posle restarta konteksta isporučen i obrisan |
-| **Napuštanje i uklanjanje člana (I26)** | Dve konkurentne transakcije napuštaju isto članstvo: jedna promena i jedan `member.left`, drugi zahtev vidi `left`. Uklanjanje člana pokrenuti istovremeno sa brisanjem zajednice u oba redosleda: drugi zahtev čeka na red zajednice; ako je zajednica obrisana, dobija 404. Nijedan od ovih scenarija ne završava se greškom međusobnog čekanja ili odgovorom 500. |
-| **Brisanje resursa i opoziv (I6)** | Ako opoziv sesije ili uklanjanje otpremaoca prvi bude potvrđen, `DELETE /resources/{id}` vraća 401 odnosno 403; resurs ostaje i nema `resource.deleted`. Aktivan član sa `files.write` ne može da obriše tuđi resurs; otpremalac sa `files.write` ili član sa `files.manage` može. |
-| **Upis i konkurentni opoziv** | Dve transakcije: ako opoziv sesije, uklanjanje člana ili oduzimanje potrebne dozvole prvi dobije bravu i bude potvrđen, slanje ne menja `last_seq` i ne upisuje poruku ni događaj. Ako slanje prvo zaključa oba reda, promena prava čeka kraj upisa. |
+| **Napuštanje i uklanjanje člana (odluka 53)** | Dve konkurentne transakcije napuštaju isto članstvo: jedna promena i jedan `member.left`, drugi zahtev vidi `left`. Uklanjanje člana pokrenuti istovremeno sa brisanjem zajednice u oba redosleda: drugi zahtev čeka na red zajednice; ako je zajednica obrisana, dobija 404. Nijedan od ovih scenarija ne završava se greškom međusobnog čekanja ili odgovorom 500. |
+| **Brisanje resursa i opoziv (odluka 54)** | Ako opoziv sesije ili uklanjanje otpremaoca prvi bude potvrđen, `DELETE /resources/{id}` vraća 401 odnosno 403; resurs ostaje i nema `resource.deleted`. Aktivan član sa `files.write` ne može da obriše tuđi resurs; otpremalac sa `files.write` ili član sa `files.manage` može. |
+| **Upis i konkurentni opoziv** | Dve transakcije: ako opoziv sesije, uklanjanje člana ili oduzimanje potrebne dozvole prvi dobije bravu i bude potvrđen, slanje ne menja `last_seq` i ne upisuje poruku ni događaj. Ako slanje prvo zaključa redove sesije i člana, promena prava čeka kraj upisa. |
 | **Opoziv bez uspešnog slušaoca** | izazvati pad slušaoca `member.left` odnosno `session.revoked`; bez restarta proveriti REST 403/401, novu WS pretplatu, odbacivanje zaštićenog okvira već u baferu i čišćenje neaktivne veze pri otkucaju. Druga zajednica odnosno druga sesija ostaje dostupna. Pri nedostupnoj bazi nema dostave. |
 | **Autorstvo ne čuva pristup** | bivši član ne može izmeniti svoju poruku, obrisati svoj resurs, dobiti nov URL ni pozvati `complete`. Zaustaviti verifikaciju posle `202`, potvrditi uklanjanje ili opoziv sesije, pa nastaviti: resurs ne nastaje. |
 | **Rok već izdatog URL-a** | proveriti da aplikacija posle opoziva ne izdaje nov URL i da skladište odbija nove zahteve po prvobitnom isteku potpisa: GET posle 300 s, a PUT za `staging/` posle 15 min od izdavanja (§11). |
@@ -2041,7 +2040,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 19 | Server pravi `message.id`; duplikate hvata `client_id` | jedan mehanizam idempotentnosti | id od klijenta |
 | 20 | Sinhroni poziv Message → File za priloge | prilog se proverava pre upisa poruke | samo događaji između File i Message |
 | 21 | Prilog = bilo koji materijal zajednice uz `files.read` | isti materijal u folderu i porukama | samo sopstveni otpremljeni fajl |
-| 22 | Moduli sami dopunjuju imena (`get_profiles`) | bez posebnog sloja spajanja | spajanje u API sloju |
+| 22 | Moduli sami dopunjuju imena (`get_profiles`); izuzeci su 22b i 22c, gde spaja API sloj | bez posebnog sloja spajanja | spajanje u API sloju |
 | 22a | Auth → Users dozvoljen zbog registracije | nalog i profil u istoj transakciji; Users je list grafa, pa nema ciklusa | događaj `account.registered` (profil bi nastao posle commit-a); registracija u API sloju |
 | 22b | Zajedničko članstvo za `GET /users/{id}` proverava Guild, poziva API sloj | Users ostaje bez dozvola i bez izlaznih zavisnosti; Users → Guild bi bio ciklus | provera u Users modulu |
 | 22c | Članove i prisustvo spaja API sloj (`list_members` + `filter_online`) | Guild ne zna za Real-time; Guild → Real-time bi bio ciklus | `online` iz Guild modula; prisustvo u bazi |
@@ -2074,10 +2073,10 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 49 | Objekat `files/<h>` briše slušalac `resource.deleted` pod bravom reda `blob`, samo ako blob nema referenci; red se briše tek posle objekta. Finalizacija zaključava isti red (`ON CONFLICT DO UPDATE`) i pod bravom proverava objekat (§7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | naknadno brisanje ne uklanja ponovo upotrebljen sadržaj, osim u retkom slučaju zakasnelog `delete` koji je skladište primilo pre isteka poziva (§11); red bez referenci je zapis za oporavak kroz postojeći outbox; dopunjuje odluku 14 | brisanje objekta posle commit-a bez brave (dosadašnji tok) |
 | 50 | Ponovljen `join` aktivnog člana: `200`, uloga se čuva, bez događaja. Član u `left` ulazi ponovo preko važećeg poziva kao Član (`201`). Bez sistema zabrana (§7.2). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | ponovljen zahtev ne menja ulogu; povratak ne vraća ranija prava; povratak sprečava opoziv poziva | resetovanje uloge pri svakom `join`; zabrana ponovnog ulaska |
 | 51 | `upload.target_folder_id` je veza po id-ju bez FK. File traži ciljni folder u zajednici otpremanja na početku otpremanja i ponovo pri finalizaciji, pod bravom `FOR KEY SHARE`; trajnu vezu foldera i resursa čuva složen FK u `folder_item` (§6.7, §6.13, §7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | redovi `upload` se ne brišu, pa bi FK zauvek sprečio brisanje foldera koji je bio cilj otpremanja, a ishod `target_folder_missing` (odluka 47) ne bi bio moguć; trka brisanja foldera i finalizacije uvek ima određen ishod (409 `folder_not_empty` ili `target_folder_missing`) | FK sa `ON DELETE SET NULL` (resurs tiho završi van foldera); FK uz zabranu brisanja foldera dok otpremanje traje (`target_folder_missing` ne bi bio moguć); `ON DELETE CASCADE` (briše stanje otpremanja koje korisnik čita) |
-| 52 | Pre prikaza članova i prisustva API sloj proverava `read` preko `Guild.resolve`; na `deny` vraća `403 forbidden` pre oba čitanja (dopuna odluke 22c; §4.3, §7.5, §8.1–8.2). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | lista članova i njihovo prisustvo dostupni su samo ovlašćenom korisniku | oslanjanje na `list_members(guild_id)`, koji nema identitet pozivaoca |
-| 53 | Pri izmeni sopstvenog članstva odmah uzeti `FOR UPDATE`; uklanjanje člana i brisanje zajednice prvo zaključavaju isti red zajednice posle sesije (§7.2). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | izbegava međusobno čekanje pri dvostrukom napuštanju i pri uklanjanju tokom brisanja zajednice | nadogradnja brave člana ili zaključavanje zajednice posle člana |
-| 54 | Pri brisanju resursa File proverava sesiju i dozvolu u zajednici resursa, zatim zaključava sam resurs i proverava autorstvo ako pozivalac nema `files.manage` (§6.13, §7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | istovremeno važe pravila o opozivu i zaštita od konkurentnog dodavanja u folder | provera prava izvan transakcije brisanja |
-| 55 | Pri finalizaciji se kopija `verify/<id>` → `files/<sha256>` radi pre transakcije, bez brava; pod bravom reda `blob` ostaje samo `stat` sa kratkim rokom, a ako objekta nema, rollback i nova kopija (§7.4). Dopuna odluka 48 i 49. **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | spora kopija u skladištu ne drži brave sesije i člana, pa ne odlaže odjavu, opoziv ni uklanjanje člana; provera pod bravom i dalje štiti od istovremenog čišćenja bloba | samo kratak rok na kopiju u transakciji (brave se drže koliko traje kopija); kopija posle commit-a (resurs bez sadržaja) |
+| 52 | Pre prikaza članova i prisustva API sloj proverava `read` preko `Guild.resolve`; na `deny` vraća `403 forbidden` pre oba čitanja (dopuna odluke 22c; §4.3, §7.5, §8.1–8.2). **Dopuna, čeka potvrdu mentora (2. 12. 2026).** | lista članova i njihovo prisustvo dostupni su samo ovlašćenom korisniku | oslanjanje na `list_members(guild_id)`, koji nema identitet pozivaoca |
+| 53 | Pri izmeni sopstvenog članstva odmah uzeti `FOR UPDATE`; uklanjanje člana i brisanje zajednice prvo zaključavaju isti red zajednice posle sesije (§7.2). **Dopuna, čeka potvrdu mentora (2. 12. 2026).** | izbegava međusobno čekanje pri dvostrukom napuštanju i pri uklanjanju tokom brisanja zajednice | nadogradnja brave člana ili zaključavanje zajednice posle člana |
+| 54 | Pri brisanju resursa File proverava sesiju i dozvolu u zajednici resursa, zatim zaključava sam resurs i proverava autorstvo ako pozivalac nema `files.manage` (§6.13, §7.4). **Dopuna, čeka potvrdu mentora (2. 12. 2026).** | istovremeno važe pravila o opozivu i zaštita od konkurentnog dodavanja u folder | provera prava izvan transakcije brisanja |
+| 55 | Pri finalizaciji se kopija `verify/<id>` → `files/<sha256>` radi pre transakcije, bez brava; pod bravom reda `blob` ostaje samo `stat` sa kratkim rokom, a ako objekta nema, rollback i nova kopija (§7.4). Dopuna odluka 48 i 49. **Dopuna, čeka potvrdu mentora (2. 12. 2026).** | spora kopija u skladištu ne drži brave sesije i člana, pa ne odlaže odjavu, opoziv ni uklanjanje člana; provera pod bravom i dalje štiti od istovremenog čišćenja bloba | samo kratak rok na kopiju u transakciji (brave se drže koliko traje kopija); kopija posle commit-a (resurs bez sadržaja) |
 
 ---
 

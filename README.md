@@ -31,6 +31,7 @@ okruženja. Kada to proradi, ovde treba dodati provereno uputstvo za pokretanje.
 4. Dogovorite nosioce zadataka prema [načinu rada timova](docs/nacin-rada.md).
 5. Izmene predajte prema [uputstvu za doprinos](CONTRIBUTING.md).
 6. Specifikacija [arhitekture](docs/MVP_arhitektura.md)
+7. [Slučajevi upotrebe i skice interfejsa](docs/slucajevi-upotrebe-mvp.md)
 
 ## Struktura
 

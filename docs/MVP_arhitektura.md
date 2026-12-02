@@ -1,6 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** arhitekturni predlog za tim, ne opis implementiranog sistema.
+> **I2:** određeno je ko proverava pravo na prikaz liste članova (§4.3, §7.5, §8.1–8.2).
 > **Datum:** 12. novembar 2026; izmenjeno 23. novembra 2026 (skladište fajlova iza interfejsa `BlobStore`), 26. novembra 2026 (provere posle MVP-a i postupak promene arhitekture) i 29. novembra 2026 (odgovornost za registraciju, prikaz tuđeg profila i spajanje prisustva; usaglašen graf zavisnosti §4.3), opoziv pristupa preko REST-a i WebSocket-a; usvojeno ograničenje opoziva već izdatih potpisanih URL-ova (§11). Precizirano je zaključavanje pri upisu (§7.2–7.4). Dopuna od 1. decembra 2026 (odluke 45–48, čekaju potvrdu mentora): redosled različitih događaja i brisanje (§5.9, §7.2, §7.3) i završavanje otpremanja (§7.4). Dopuna od 1. decembra 2026 (odluke 49–50, čekaju potvrdu mentora): brisanje i ponovna upotreba blob-a (§7.4) i ponovni ulazak u zajednicu (§7.2). Dopuna od 1. decembra 2026: pravila ispravnosti podataka (§6.13, §7.3); veza otpremanja sa ciljnim folderom bez FK (odluka 51, čeka potvrdu mentora).
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
@@ -286,7 +287,7 @@ Graf poziva mora biti acikličan.
 | File | `Users.get_profiles`; `Guild.resolve`, `Guild.resolve_for_write`; `Auth.lock_session_for_write` (za zaštićene upise, uključujući finalizaciju) |
 | Message | `Users.get_profiles`; `Guild.resolve`, `Guild.resolve_for_write`, `Guild.get_channel`, `Guild.lock_channel_for_write`; `File.authorize_attach`, `File.describe`; `Auth.lock_session_for_write` (Auth ne zove Message ni File, pa nema ciklusa) |
 | Real-time | `Auth.verify_access`, `Auth.check_session`; `Guild.resolve`, `Guild.get_channel`, `Guild.list_members`, `Guild.list_user_guilds`; `Message.last_seq` |
-| API sloj | `Auth.verify_access`, `Auth.lock_session_for_write` (za upise Guild-a, §7.2); `Users.get_profiles`; `Guild.shares_guild`, `Guild.list_members`; `Realtime.filter_online` |
+| API sloj | `Auth.verify_access`, `Auth.lock_session_for_write` (za upise Guild-a, §7.2); `Users.get_profiles`; `Guild.shares_guild`, `Guild.resolve`, `Guild.list_members`; `Realtime.filter_online` |
 
 **Message → File** je jedina zavisnost između dva sadržajna modula: prilog se mora proveriti pre upisa poruke. File ne zove Message; brisanje poruka i priloga ide događajem.
 
@@ -297,7 +298,7 @@ Graf poziva mora biti acikličan.
 **Načelo spajanja:** vlasnik podatka ne traži podatak od modula koji je iznad njega u grafu. Gde dva vlasnika ne smeju da zovu jedan drugog, spajanje radi API sloj, jer je na vrhu grafa i nijedan modul ga ne zove, pa nova zavisnost iz njega ne može zatvoriti ciklus. Tako su rešena dva toka:
 
 - **prikaz tuđeg profila** (`GET /users/{id}`): zajedničko članstvo proverava Guild (`shares_guild`), poziva ga API sloj pre `Users.get_profiles`. Users ne proverava dozvole i ne zove Guild — poziv Users → Guild bi sa postojećim Guild → Users bio ciklus (§7.1);
-- **članovi sa prisustvom** (`GET /guilds/{g}/members`): Guild vraća članove i uloge (`list_members`), Real-time ko je na mreži (`filter_online`), a spaja ih API sloj. Guild ne zna za Real-time — poziv Guild → Real-time bi sa postojećim Real-time → Guild bio ciklus (§7.5).
+- **članovi sa prisustvom** (`GET /guilds/{g}/members`): API sloj prvo poziva `Guild.resolve(user_id, g, read)`. Na `deny` vraća `403 forbidden`; samo na `allow` poziva `Guild.list_members` i `Realtime.filter_online` i spaja rezultate. Guild ne zna za Real-time — poziv Guild → Real-time bi sa postojećim Real-time → Guild bio ciklus (§7.5).
 
 Imena autora u svojim odgovorima svaki modul i dalje dopunjuje sam (`Users.get_profiles`); API sloj spaja samo ono što vlasnici podataka ne smeju da traže jedan od drugog — dozvolu za prikaz profila i prisustvo.
 
@@ -1516,7 +1517,7 @@ Ako slušalac `member.left` ili `session.revoked` zakaže, naredna zaštićena d
 
 - Skup korisnika na mreži je u memoriji; izvor istine je otvorena konekcija, a otkucaj srca hvata mrtve konekcije.
 - Promena (prva konekcija ili poslednji prekid) šalje `presence {user_id, online}` konekcijama korisnika koji dele zajednicu (`Guild.list_user_guilds` + `list_members`).
-- `GET /guilds/{g}/members` vraća i `online` za svakog člana, ali spajanje radi **API sloj**, ne Guild: `Guild.list_members(guild_id)` daje članove i uloge, `Realtime.filter_online(user_ids)` vraća podskup koji je na mreži (presek sa skupom u memoriji), a API sloj ih spaja. `online` nije podatak Guild modula; Guild ne zna za Real-time, jer bi poziv Guild → Real-time sa postojećim Real-time → Guild napravio ciklus (§4.3).
+- Za `GET /guilds/{g}/members` **API sloj** prvo poziva `Guild.resolve(user_id, g, read)`, sa identitetom iz proverene sesije i zajednicom iz putanje. Na `deny` odmah vraća `403 forbidden`, bez čitanja članova ili prisustva. Na `allow` poziva `Guild.list_members(g)` i prosleđuje samo dobijene identifikatore u `Realtime.filter_online(user_ids)`, pa svakom članu dodaje `online`. `online` nije podatak Guild modula; Guild ne zna za Real-time, jer bi poziv Guild → Real-time sa postojećim Real-time → Guild napravio ciklus (§4.3).
 - Posle restarta skup je prazan i puni se kako se klijenti ponovo povezuju. Prisustvo ne ide kroz outbox: to je prolazno stanje.
 
 #### Konkurentnost
@@ -1552,7 +1553,7 @@ Guild
   get_channel(channel_id) → {channel_id, guild_id, type, name} | NotFound
   lock_channel_for_write(channel_id) → {guild_id} | NotFound   // FOR KEY SHARE u transakciji
                                                         //   pozivaoca; čeka ga samo brisanje kanala (§7.2)
-  list_members(guild_id) → [{user_id, role}]            // aktivni članovi
+  list_members(guild_id) → [{user_id, role}]            // aktivni članovi; ne proverava pravo pozivaoca
   list_user_guilds(user_id) → [guild_id]                // prisustvo
   is_active_member(user_id, guild_id) → bool
   shares_guild(user_id_a, user_id_b) → bool             // oba aktivni članovi bar jedne iste
@@ -1572,7 +1573,7 @@ File
   describe(resource_ids[]) → [{resource_id, name, size_bytes, mime_type} | Deleted]
 ```
 
-Ko koga sme da zove: §4.3. Dve rute spaja API sloj, jer vlasnici podataka ne smeju da zovu jedan drugog: `GET /users/{id}` = `Guild.shares_guild` + `Users.get_profiles`; `GET /guilds/{g}/members` = `Guild.list_members` + `Realtime.filter_online`.
+Ko koga sme da zove: §4.3. Dve rute spaja API sloj, jer vlasnici podataka ne smeju da zovu jedan drugog: `GET /users/{id}` = `Guild.shares_guild` + `Users.get_profiles`; `GET /guilds/{g}/members`: `Guild.resolve(user_id, g, read)` → `deny`: `403 forbidden`; `allow`: `Guild.list_members(g)` pa `Realtime.filter_online(user_ids)`.
 
 ### 8.2. REST
 
@@ -1601,7 +1602,7 @@ Ko koga sme da zove: §4.3. Dve rute spaja API sloj, jer vlasnici podataka ne sm
 | | `GET /guilds/{g}/channels` | lista kanala | `read` |
 | | `POST /guilds/{g}/channels` | nov kanal | `channel.create` |
 | | `PATCH /channels/{c}`, `DELETE /channels/{c}` | ime, pozicija / brisanje | `channel.manage` |
-| | `GET /guilds/{g}/members` | članovi i uloge (Guild) + `online` (Real-time), spaja API sloj | `read` |
+| | `GET /guilds/{g}/members` | članovi i uloge (Guild) + `online` (Real-time), spaja API sloj | API sloj prvo zove `Guild.resolve(user_id, g, read)`; `deny` → `403 forbidden` |
 | | `PUT /guilds/{g}/members/{u}/role` | dodela uloge | `member.manage` (Administrator: Vlasnik) |
 | | `DELETE /guilds/{g}/members/{u}` | uklanjanje člana | `member.manage` |
 | | `DELETE /guilds/{g}/members/me` | napuštanje | član (ne Vlasnik) |
@@ -1823,7 +1824,7 @@ Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhit
 |---|---|
 | **Granice modula** | `ApplicationModules.of(App::class.java).verify()` (Spring Modulith): nema pristupa `internal` paketima drugih modula, nema ciklusa među modulima |
 | **Dozvoljene zavisnosti** | ArchUnit test prema tabeli iz §4.3 (npr. File ne zavisi od Message; Users nema nijednu izlaznu zavisnost; Guild ne zavisi od `app.realtime`) |
-| **Uske tačke poziva** | ArchUnit: `Users.create_profile` zove samo `app.auth`; `Realtime.filter_online` i `Guild.shares_guild` zove samo API sloj. Integracioni testovi: `GET /users/{id}` bez zajedničke zajednice → 403 `forbidden`; `GET /guilds/{g}/members` sa praznim skupom prisustva → 200 i svi `online = false` |
+| **Uske tačke poziva** | ArchUnit: `Users.create_profile` zove samo `app.auth`; `Realtime.filter_online` i `Guild.shares_guild` zove samo API sloj. Integracioni testovi: `GET /users/{id}` bez zajedničke zajednice → 403 `forbidden`; `GET /guilds/{g}/members`: prijavljen korisnik bez `read` u ciljnoj zajednici (uključujući nečlana i bivšeg člana) → `403 forbidden`, bez poziva `list_members` i `filter_online`; sa `read` i praznim skupom prisustva → 200 i svi `online = false` |
 | **Modul samo u svojoj šemi** | ArchUnit: repozitorijumi modula su samo u njegovom paketu; integracioni test pokreće modul (`@ApplicationModuleTest`) sa korisnikom baze koji ima prava samo na šemu modula |
 | **Nema FK između šema** | posle svih migracija upit nad katalogom (vidi niže) mora vratiti 0 redova |
 | **Objava događaja samo u transakciji** | test: svaki servis koji objavljuje trajni događaj je `@Transactional`; integracioni test za svaki tok proverava da je red u `platform.event_publication` nastao i nestao |
@@ -2039,6 +2040,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 49 | Objekat `files/<h>` briše slušalac `resource.deleted` pod bravom reda `blob`, samo ako blob nema referenci; red se briše tek posle objekta. Finalizacija zaključava isti red (`ON CONFLICT DO UPDATE`) i pod bravom proverava objekat (§7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | naknadno brisanje ne može da ukloni ponovo upotrebljen sadržaj; red bez referenci je zapis za oporavak kroz postojeći outbox; dopunjuje odluku 14 | brisanje objekta posle commit-a bez brave (dosadašnji tok) |
 | 50 | Ponovljen `join` aktivnog člana: `200`, uloga se čuva, bez događaja. Član u `left` ulazi ponovo preko važećeg poziva kao Član (`201`). Bez sistema zabrana (§7.2). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | ponovljen zahtev ne menja ulogu; povratak ne vraća ranija prava; povratak sprečava opoziv poziva | resetovanje uloge pri svakom `join`; zabrana ponovnog ulaska |
 | 51 | `upload.target_folder_id` je veza po id-ju bez FK. File traži ciljni folder u zajednici otpremanja na početku otpremanja i ponovo pri finalizaciji, pod bravom `FOR KEY SHARE`; trajnu vezu foldera i resursa čuva složen FK u `folder_item` (§6.7, §6.13, §7.4). **Dopuna, čeka potvrdu mentora (1. 12. 2026).** | redovi `upload` se ne brišu, pa bi FK zauvek sprečio brisanje foldera koji je bio cilj otpremanja, a ishod `target_folder_missing` (odluka 47) ne bi bio moguć; trka brisanja foldera i finalizacije uvek ima određen ishod (409 `folder_not_empty` ili `target_folder_missing`) | FK sa `ON DELETE SET NULL` (resurs tiho završi van foldera); FK uz zabranu brisanja foldera dok otpremanje traje (`target_folder_missing` ne bi bio moguć); `ON DELETE CASCADE` (briše stanje otpremanja koje korisnik čita) |
+| 52 | Pre prikaza članova i prisustva API sloj proverava `read` preko `Guild.resolve`; na `deny` vraća `403 forbidden` pre oba čitanja (dopuna odluke 22c; §4.3, §7.5, §8.1–8.2). | lista članova i njihovo prisustvo dostupni su samo ovlašćenom korisniku | oslanjanje na `list_members(guild_id)`, koji nema identitet pozivaoca |
 
 ---
 

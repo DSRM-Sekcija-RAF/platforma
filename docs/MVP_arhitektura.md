@@ -67,7 +67,7 @@ MVP (Minimum Viable Product, najmanji upotrebljiv proizvod) obuhvata:
 | **`BlobStore`** | interfejs File modula prema skladištu fajlova; implementacija je zamenljiva |
 | **Ugovor skladišta** | spisak sposobnosti U1–U9 koje svaka implementacija `BlobStore`-a mora da ispuni (§3.4) |
 | **Potpisan URL** | privremena adresa sa potpisom kojom pregledač direktno piše ili čita jedan objekat u skladištu fajlova, bez prolaska bajtova kroz aplikaciju |
-| **S3** | Amazon Simple Storage Service; de facto standardni API objektnih skladišta, koji podržavaju i alati otvorenog koda (<span style="color:red">npr. RustFS</span>). Ovde samo jedna moguća implementacija skladišta |
+| **S3** | Amazon Simple Storage Service; de facto standardni API objektnih skladišta, koji podržavaju i alati otvorenog koda (npr. RustFS). Ovde samo jedna moguća implementacija skladišta |
 | **Pretplata** | prijava WebSocket konekcije na događaje jednog kanala |
 | **Idempotentno** | dvostruko izvršavanje daje isti rezultat kao jednostruko |
 
@@ -77,7 +77,7 @@ MVP (Minimum Viable Product, najmanji upotrebljiv proizvod) obuhvata:
 
 **Jedna aplikacija (modularni monolit) na jednom serveru, iza reverse proxy-ja, sa jednom PostgreSQL bazom podeljenom na šeme po modulu i skladištem fajlova iza interfejsa `BlobStore`.**
 
-Na serveru rade četiri kontejnera: proxy, aplikacija, PostgreSQL i skladište fajlova. <span style="color:red">Referentna implementacija skladišta za MVP je RustFS (S3-kompatibilno) — odluka posle mini-projekta `s3-drive-demo` (RustFS + Docker)</span>, ali aplikacija od nje ne zavisi (§3.4). Klijent je web pregledač.
+Na serveru rade četiri kontejnera: proxy, aplikacija, PostgreSQL i skladište fajlova. Referentna implementacija skladišta za MVP je RustFS (S3-kompatibilno) — odluka posle mini-projekta `s3-drive-demo` (RustFS + Docker), ali aplikacija od nje ne zavisi (§3.4). Klijent je web pregledač.
 
 ```
 Pregledač ──HTTPS/WSS──> Reverse proxy ──> Aplikacija (modularni monolit)
@@ -88,7 +88,7 @@ Pregledač ──HTTPS/WSS──> Reverse proxy ──> Aplikacija (modularni mo
                                                                     (ref.: RustFS, S3)
 ```
 
-<span style="color:red">[IZMENA — za proveru] u dijagramu iznad: referentna implementacija je sada RustFS (pre je bilo Garage).</span>
+
 
 | Oblast | Izbor |
 |---|---|
@@ -96,7 +96,7 @@ Pregledač ──HTTPS/WSS──> Reverse proxy ──> Aplikacija (modularni mo
 | Jezik i radni okvir | Kotlin, Spring Boot 4.1, Spring Modulith 2.1.x |
 | Ulaz | Caddy ili Nginx kao reverse proxy |
 | Trajni podaci | jedna PostgreSQL baza, šema po modulu |
-| Fajlovi | skladište fajlova iza interfejsa `BlobStore`; direktan prenos potpisanim URL-ovima; referentna implementacija <span style="color:red">RustFS (S3)</span> |
+| Fajlovi | skladište fajlova iza interfejsa `BlobStore`; direktan prenos potpisanim URL-ovima; referentna implementacija RustFS (S3) |
 | Komunikacija modula | sinhroni pozivi javnog API-ja + događaji kroz transakcioni outbox |
 | Real-time | WebSocket u istoj instanci |
 | Konkurentnost | Spring runtime, transakcije, ograničenja baze, atomski SQL |
@@ -222,23 +222,23 @@ U6–U8 su podešavanja skladišta, ne pozivi po zahtevu: implementacija ih post
 
 | Implementacija | Uloga | Napomena |
 |---|---|---|
-| <span style="color:red">**`S3BlobStore` nad RustFS-om**</span> | referentna za MVP | vidi niže |
+| **`S3BlobStore` nad RustFS-om** | referentna za MVP | vidi niže |
 | `S3BlobStore` nad drugim S3-kompatibilnim skladištem (npr. SeaweedFS, AWS S3) | zamena bez izmene koda | menjaju se adresa i ključevi pristupa; proveriti da su U6–U8 podržani |
 | `InMemoryBlobStore` | testovi modula | simulira potpisane URL-ove; prolazi isti ugovorni test (§10.1) |
 | druga skladišta (npr. lokalni disk iza servisa koji proverava potpis) | moguća | nova klasa koja ispunjava U1–U9; ostatak aplikacije se ne menja |
 
-#### Referentna implementacija: <span style="color:red">RustFS (S3)</span>
+#### Referentna implementacija: RustFS (S3)
 
-<span style="color:red">RustFS je S3-kompatibilno skladište otvorenog koda, napisano u Rust-u: lagano, radi kao jedan čvor na istom serveru (MinIO-kompatibilan dijalekat API-ja — presigned URL, multipart, lifecycle). Izbor je odlučen posle mini-projekta `s3-drive-demo`, gde je `S3BlobStore` + RustFS + Docker end-to-end proveren. `S3BlobStore` koristi AWS SDK za Kotlin/Java; prelazak na drugo S3-kompatibilno skladište (AWS, R2...) je promena adrese, ne koda.</span>
+RustFS je S3-kompatibilno skladište otvorenog koda, napisano u Rust-u: lagano, radi kao jedan čvor na istom serveru (MinIO-kompatibilan dijalekat API-ja — presigned URL, multipart, lifecycle). Izbor je odlučen posle mini-projekta `s3-drive-demo`, gde je `S3BlobStore` + RustFS + Docker end-to-end proveren. `S3BlobStore` koristi AWS SDK za Kotlin/Java; prelazak na drugo S3-kompatibilno skladište (AWS, R2...) je promena adrese, ne koda.
 
-<span style="color:red">**Probni projekat (dokaz odluke):** [s3-prokol-primer](https://github.com/DSRM-Sekcija-RAF/s3-prokol-primer) — u njemu je S3 protokol testiran end-to-end (presigned upload → potvrda → preuzimanje) korišćenjem **RustFS-a (kao S3-server u Docker kontejneru), Dockera, PostgreSQL-a (metapodaci) i Jave (Spring Boot)**. `S3BlobStore` i tok otpremanja/preuzimanja u probnom projektu su isti kao ovde, pa je prenos obrazca u glavni projekat direktnan.</span>
+**Probni projekat (dokaz odluke):** [s3-prokol-primer](https://github.com/DSRM-Sekcija-RAF/s3-prokol-primer) — u njemu je S3 protokol testiran end-to-end (presigned upload → potvrda → preuzimanje) korišćenjem **RustFS-a (kao S3-server u Docker kontejneru), Dockera, PostgreSQL-a (metapodaci) i Jave (Spring Boot)**. `S3BlobStore` i tok otpremanja/preuzimanja u probnom projektu su isti kao ovde, pa je prenos obrazca u glavni projekat direktnan.
 
-| Ugovor | Kako ga ostvaruje <span style="color:red">RustFS</span> |
+| Ugovor | Kako ga ostvaruje RustFS |
 |---|---|
 | U1, U4, U5 | bucket sa ključevima; `PutObject` je atomičan; `HeadObject`, `GetObject`, `CopyObject`, `DeleteObject` |
 | U2, U3 | S3 presigned `PUT` (sa `Content-Length`) i `GET` (sa `response-content-disposition`, `response-content-type`) |
-| U6 | pravila životnog veka bucket-a: `Expiration` sa `Filter.Prefix = staging/` i sa `Filter.Prefix = verify/`. <span style="color:red">RustFS podržava lifecycle management (istek po prefiksu); tačno vreme izvršavanja pravila proveriti pri pripremi pilota — u Garage-u je bilo jednom dnevno u ponoć UTC, pa je staging objekat živeo 1–2 dana</span> |
-| U7 | poseban domen ispred <span style="color:red">RustFS-a</span>; `Content-Disposition` dolazi iz potpisa, `nosniff` dodaje proxy (predlog) |
+| U6 | pravila životnog veka bucket-a: `Expiration` sa `Filter.Prefix = staging/` i sa `Filter.Prefix = verify/`. RustFS podržava lifecycle management (istek po prefiksu); tačno vreme izvršavanja pravila proveriti pri pripremi pilota — u Garage-u je bilo jednom dnevno u ponoć UTC, pa je staging objekat živeo 1–2 dana |
+| U7 | poseban domen ispred RustFS-a; `Content-Disposition` dolazi iz potpisa, `nosniff` dodaje proxy (predlog) |
 | U8 | `PutBucketCors` na bucket-u |
 
 ### 3.5. Nadzor
@@ -1285,11 +1285,11 @@ BlobStore:
 Implementacije: S3BlobStore (referentna, nad RustFS-om), InMemoryBlobStore (testovi)
 ```
 
-<span style="color:red">[IZMENA — za proveru] u kod-bloku gore: referentna implementacija je sada RustFS (pre je bilo Garage).</span>
+
 
 Interfejs pripada File modulu i opisan je pojmovima aplikacije (ključ, rok, veličina), ne pojmovima S3-a. Zato:
 
-- <span style="color:red">nijedan modul, ni ostatak File modula, ne zavisi od S3 biblioteke ni od RustFS-a;</span>
+- nijedan modul, ni ostatak File modula, ne zavisi od S3 biblioteke ni od RustFS-a;
 - testovi modula koriste `InMemoryBlobStore`;
 - zamena skladišta je nova implementacija koja prolazi ugovorni test (§10.1), bez izmene tokova ispod.
 
@@ -1879,7 +1879,7 @@ Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhit
 | **Nastavak verifikacije** | prekid procesa na svakoj tački iz tabele §7.4 → posle restarta tačno jedan ishod (`completed` ili `expired` sa razlogom), bez duplog resursa |
 | **Kopija van brava (odluka 55)** | zadržati `copy` u skladištu tokom finalizacije: opoziv sesije i uklanjanje otpremaoca se commit-uju bez čekanja, a finalizacija zatim daje `access_revoked`. Obrisati `files/<sha256>` između kopije i brave: provera pod bravom ga ne nalazi, kopija se ponavlja i resurs ima sadržaj. Usporen `stat` duži od roka → rollback, status ostaje `verifying` |
 | **Moduli ne zavise od implementacije skladišta** | ArchUnit: AWS SDK samo u `file.internal.blob.s3`; ostatak koda vidi samo `BlobStore`; testovi modula prolaze sa `InMemoryBlobStore` |
-| **Ugovor skladišta** | ugovorni test (contract test, isti skup testova za svaku implementaciju interfejsa) prolazi nad `InMemoryBlobStore` i nad `S3BlobStore` <span style="color:red">sa RustFS-om</span> u Testcontainers-u (biblioteka koja u testu podiže kontejner). Pokriva U1–U5 i U9, uključujući istek potpisanog URL-a i odbijanje pogrešne veličine; U6–U8 se proveravaju jednom, pri izboru implementacije |
+| **Ugovor skladišta** | ugovorni test (contract test, isti skup testova za svaku implementaciju interfejsa) prolazi nad `InMemoryBlobStore` i nad `S3BlobStore` sa RustFS-om u Testcontainers-u (biblioteka koja u testu podiže kontejner). Pokriva U1–U5 i U9, uključujući istek potpisanog URL-a i odbijanje pogrešne veličine; U6–U8 se proveravaju jednom, pri izboru implementacije |
 | **Bajtovi van putanje zahteva** | ArchUnit: `BlobStore.open` se zove samo iz slušaoca verifikacije |
 | **Izložena vrata** | posle `docker compose up`, `nmap` iz spoljnog kontejnera: otvoreni samo 443 i 22 |
 | **Zaglavlja blob domena** | `curl -I https://blob.<domen>/…` vraća `nosniff` i `Content-Disposition: attachment` |
@@ -2035,7 +2035,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 8 | `completion-mode: delete`, tabelu pravi Flyway u šemi `platform` | tabela ne raste, nema posla čišćenja; šema pod kontrolom migracija | `update` + posao čišćenja |
 | 9 | Ponovna isporuka samo pri restartu | nema pozadinskih poslova u MVP-u | periodično ponovno slanje |
 | 10 | Bez pozadinskih poslova | čišćenje rešavaju istek pri pristupu, istek po prefiksu u skladištu (U6) i `completion-mode` | worker sa tabelom poslova |
-| 11 | Skladište fajlova iza interfejsa `BlobStore` sa ugovorom U1–U9; Garage (S3) kao referentna implementacija | aplikacija ne zavisi od dobavljača ni protokola; zamena skladišta je nova implementacija, ne izmena tokova. Garage: otvoren kod, jedan čvor, ispunjava ugovor <span style="color:red">**Dopuna (posle mini-projekta `s3-drive-demo` — RustFS + Docker): referentna implementacija je sada RustFS; Garage ostaje zabeležen kao istorijska odluka. Detalji: §1 i §3.4 (markirane izmene crvenim), odluka 56 u dnevniku odluka i probni projekat [s3-prokol-primer](https://github.com/DSRM-Sekcija-RAF/s3-prokol-primer).**</span> | S3 API direktno u File modulu; lokalni disk; RustFS i SeaweedFS kao referentna implementacija (nisu potrebni) |
+| 11 | Skladište fajlova iza interfejsa `BlobStore` sa ugovorom U1–U9; Garage (S3) kao referentna implementacija | aplikacija ne zavisi od dobavljača ni protokola; zamena skladišta je nova implementacija, ne izmena tokova. Garage: otvoren kod, jedan čvor, ispunjava ugovor **Dopuna (posle mini-projekta `s3-drive-demo` — RustFS + Docker): referentna implementacija je sada RustFS; Garage ostaje zabeležen kao istorijska odluka. Detalji: §1 i §3.4 (markirane izmene crvenim), odluka 56 u dnevniku odluka i probni projekat [s3-prokol-primer](https://github.com/DSRM-Sekcija-RAF/s3-prokol-primer).** | S3 API direktno u File modulu; lokalni disk; RustFS i SeaweedFS kao referentna implementacija (nisu potrebni) |
 | 12 | Direktan prenos preko potpisanih URL-ova, staging pa verifikacija | aplikacija ne prenosi bajtove; klijent ne može da prepiše tuđ sadržaj | prenos kroz aplikaciju; direktan upis u ključ po hešu |
 | 13 | Deduplikacija po SHA-256, klijent uvek otprema | ušteda prostora bez curenja pristupa | preskakanje otpremanja za poznat heš |
 | 14 | Trajno brisanje; blob se briše odmah ako nema referenci | jednostavnost; FK sprečava trku (u bazi; za objekat u skladištu dopunjeno odlukom 49) | korpa; brisanje sa odlaganjem |

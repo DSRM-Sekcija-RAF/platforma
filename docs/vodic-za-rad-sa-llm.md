@@ -110,4 +110,17 @@ Na primer, recenzent može primetiti da ponovljeni join vraća `200` i čuva ulo
 
 Otvori pull request (PR) za svoj tiket i popuni [šablon](../.github/pull_request_template.md). Poveži tiket i implementacioni zapis. Navedi šta je promenjeno, kako drugi član može da ponovi provere, stvarne rezultate i ishod nezavisnog pregleda. Ukratko opiši gde je alat pomogao i šta si lično proverio. Kao nosilac, uskladi granu tiketa sa aktuelnim `dev`, proveri konačnu verziju i spoji PR u `dev` prema uputstvu za doprinos. Ljudsko odobrenje PR-a tiketa je dobrovoljno. Za izdanje mentor bira SHA sa `dev`, proverava tog kandidata i spaja ga u `main`. Ako usklađivanje promeni već pregledani kod, ponovi pogođene provere i vrati izmenjeni deo nezavisnom agentu.
 
+Pred spajanje daj agentu ovaj prompt. Dok T03 ne uvede GitHub Actions, sačuvaj lokalne rezultate. Posle T03 otvori **Checks** na PR-u i proveri rezultat prema [uputstvu za završnu proveru](../CONTRIBUTING.md#završna-provera-pre-spajanja).
+
+```text
+Proveri da grana mog tiketa uključuje aktuelni origin/dev. Pronađi komande
+za sve postojeće testove projekta, uključujući druge module i samostalne
+testove iz ranijih tiketa. Za konačnu kombinovanu verziju navedi šta je
+pokrenuto, šta je prošlo, palo ili preskočeno i gde se vidi rezultat.
+Dok nemamo CI, pokreni ceo skup lokalno. Ako postoji CI, proveri najnovije
+izvršavanje na PR-u. Ako nemaš pristup, reci mi šta da proverim u Checks.
+Ako je neki obavezan test izostao ili pao, ostavi PR otvoren i predloži
+kako da utvrdimo uzrok. Ako se grana tiketa ili dev promene, ponovi proveru.
+```
+
 Za demonstraciju ponovljenog join-a pripremi aktivnog Administratora i važeći poziv. Pokaži početnu ulogu, pošalji zahtev i ponovo očitaj ulogu. Testom iz odeljka 2 pokaži i koliko novih objava pripada tom zahtevu. Objasni zašto je odgovor `200` i zašto još jedan događaj znači grešku čak i kada ekran izgleda ispravno. Zatim pokreni regresioni test za povratnika i pokaži zašto on dobija `201` i ulogu Član. Na kraju pokaži mesto u kodu koje pravi tu razliku i komandu kojom kolega može sam da ponovi demonstraciju.

@@ -80,7 +80,7 @@ git log --oneline HEAD..origin/dev
 git merge origin/dev
 ```
 
-Ako postoji konflikt, usaglasi oba ponašanja, pregledaj rezultat i dovrši merge. Ponovi svoj test i pogođene testove kolega. Ako je stigao T01 ili T02, pročitaj dopunjeni README odgovarajućeg dela, preuzmi zavisnosti i proveri svoj deo i kroz zajedničko pokretanje. Kada su provere završene, pošalji aktuelnu granu komandom `git push -u origin HEAD`. Otvori ili ažuriraj PR prema `dev` i traži nezavisni LLM pregled konačne izmene.
+Ako postoji konflikt, usaglasi oba ponašanja, pregledaj rezultat i dovrši merge. Za brzu proveru ponovi svoj test i pogođene testove kolega. Ako je stigao T01 ili T02, pročitaj dopunjeni README odgovarajućeg dela, preuzmi zavisnosti i proveri svoj deo i kroz zajedničko pokretanje. Kada su provere završene, pošalji aktuelnu granu komandom `git push -u origin HEAD`. Otvori ili ažuriraj PR prema `dev` i traži nezavisni LLM pregled konačne izmene. Pre spajanja prođi kroz [završnu proveru svih testova](../CONTRIBUTING.md#završna-provera-pre-spajanja).
 
 **Tvoj tiket je spojen i počinješ novi.** Za novi tiket uradi svež fetch i otvori novu granu iz `origin/dev`. Na primer, F2 posle T16a može preuzeti T24a kada je njegov prethodnik T02 već na `dev`:
 

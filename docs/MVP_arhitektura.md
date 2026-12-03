@@ -825,6 +825,7 @@ Beleži da je korisnik dobio dozvolu za otpremanje pre nego što fajl stigne: š
 | `expected_sha256` | `bytea` | najavljeni heš; poredi se sa stvarnim |
 | `expected_size` | `bigint` | ograničenje veličine pre prenosa i poređenje posle |
 | `file_name` | `text` | postaje `resource.name` i `original_name` |
+| `mime_type` | `text`, `NOT NULL` | tip iz početnog zahteva; čuva se za izdavanje/obnovu potpisanog URL-a i postaje `resource_version.mime_type`. Metapodatak klijenta, ne dokaz stvarnog tipa sadržaja |
 | `target_folder_id` | `uuid`, **nullable**, bez FK | prazno = prilog u razgovoru, resurs bez `folder_item`. FK bi sprečio brisanje svakog foldera koji je ikad bio cilj otpremanja (redovi `upload` se ne brišu), pa ishod `target_folder_missing` (§7.4) ne bi bio moguć. Postojanje foldera i njegovu zajednicu File proverava na početku otpremanja i pri finalizaciji; trajnu vezu čuva složen FK u `folder_item` (§6.13). Odluka 51. |
 | `status` | `text`: `pending`, `verifying`, `completed`, `expired` | `expired` pokriva i istek i neuspelu verifikaciju; razlog je u `failure_reason`. Prelazi su u §7.4; status se menja samo uslovnim `UPDATE`-om iz očekivanog stanja |
 | `failure_reason` | `text` + `CHECK`: `deadline_exceeded`, `size_mismatch`, `hash_mismatch`, `content_missing`, `access_revoked`, `target_folder_missing` | razlog koji korisnik dobija kroz status otpremanja; `CHECK ((status = 'expired') = (failure_reason IS NOT NULL))` |
@@ -1302,13 +1303,15 @@ Klijent nikad ne piše direktno u ključ po hešu. Inače bi mogao da tvrdi tuđ
      (bez target_folder_id: prilog za poruku)
   2. Provere: files.write u zajednici; size ≤ konfigurisan maksimum (413);
      folder postoji i pripada istoj zajednici (404)
-  3. INSERT upload {status = 'pending', expires_at = now + 1h}
-     presign_put(staging/{upload.id}, ttl = 15 min, content_length = size)
+  3. INSERT upload {status = 'pending', expires_at = now + 1h, mime_type, ...}
+     presign_put(staging/{upload.id}, ttl = 15 min,
+                 content_length = upload.expected_size, content_type = upload.mime_type)
   4. 201 {upload_id, upload_url}
   5. Klijent PUT-uje bajtove na upload_url (blob.<domen>)
      URL istekao → POST /files/uploads/{id}/upload-url daje nov samo otpremaocu
      sa files.write dok otpremanje ima status pending i rok nije istekao
      (rok istekao ili expired: 410 upload_expired; verifying ili completed: 409 upload_not_pending)
+     Obnova koristi expected_size i mime_type sačuvane u upload redu, ne nove vrednosti klijenta.
   6. POST /files/uploads/{id}/complete
      transakcija: Auth.lock_session_for_write(user, sid)
                   → Guild.resolve_for_write(user, upload.guild_id, files.write); pozivalac = otpremalac
@@ -1346,7 +1349,7 @@ Klijent nikad ne piše direktno u ključ po hešu. Inače bi mogao da tvrdi tuđ
        INSERT blob {sha256, size_bytes, storage_key = files/<sha256>}
          ON CONFLICT (sha256) DO UPDATE SET size_bytes = EXCLUDED.size_bytes   // zaključava i postojeći red
        INSERT resource {id = upload.id, guild_id, name = file_name, created_by}
-       INSERT resource_version {number = 1, blob_sha256, size_bytes, mime_type,
+       INSERT resource_version {number = 1, blob_sha256, size_bytes, mime_type = upload.mime_type,
                                 original_name, uploaded_by}
        UPDATE resource SET current_version_id
        INSERT folder_item (ako je target_folder_id postavljen)
@@ -1890,6 +1893,7 @@ Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhit
 | **Konkurentan `complete`** | 10 istovremenih poziva → jedan `upload.completed`, jedan resurs; poziv posle ishoda vraća isto stanje bez novog događaja |
 | **Prepis staging-a posle `complete`** | posle snimka PUT drugog sadržaja na isti URL: resurs ima verifikovan sadržaj ili ishod je `hash_mismatch`; pod `files/<sha256>` nikad nije neproveren sadržaj |
 | **Nastavak verifikacije** | prekid procesa na svakoj tački iz tabele §7.4 → posle restarta tačno jedan ishod (`completed` ili `expired` sa razlogom), bez duplog resursa |
+| **Trajnost tipa fajla** | započeti otpremanje sa `mime_type`, restartovati aplikaciju, obnoviti URL i završiti otpremanje: `content_type` potpisa i `resource_version.mime_type` odgovaraju početnoj vrednosti. Ponoviti restart posle `complete`; finalizacija koristi sačuvani tip, bez ponovnog slanja metapodataka od klijenta |
 | **Kopija van brava (odluka 55)** | zadržati `copy` u skladištu tokom finalizacije: opoziv sesije i uklanjanje otpremaoca se commit-uju bez čekanja, a finalizacija zatim daje `access_revoked`. Obrisati `files/<sha256>` između kopije i brave: provera pod bravom ga ne nalazi, kopija se ponavlja i resurs ima sadržaj. Usporen `stat` duži od roka → rollback, status ostaje `verifying` |
 | **Čišćenje odbijene finalizacije (odluka 57)** | kopija uspe, zatim sesija bude opozvana ili ciljni folder obrisan: `expired`, nema resursa ni zaostalog objekta bez referenci. Ako drugi resurs koristi isti heš, njegov objekat ostaje. Prekinuti proces posle kopije i posle commit-a odbijanja, kao i obrisati zajednicu pre nastavka: ponovljeni događaj završava čišćenje. Kvar skladišta pri čišćenju ostavlja događaj nezavršen za restart; korisnički ishod se ne vraća na `verifying`. |
 | **Moduli ne zavise od implementacije skladišta** | ArchUnit: AWS SDK samo u `file.internal.blob.s3`; ostatak koda vidi samo `BlobStore`; testovi modula prolaze sa `InMemoryBlobStore` |

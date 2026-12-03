@@ -1,13 +1,7 @@
 # Backend
 
-Ovde se postavlja jedna serverska aplikacija sa odvojenim modulima za
-komunikaciju i materijale. Tehnologije još nisu izabrane i ovaj folder trenutno
-ne sadrži izvršivu aplikaciju.
+Platforma je modularni monolit u Kotlinu sa PostgreSQL-om. Polazni stek i ugovori su u [arhitekturi MVP-a](../docs/MVP_arhitektura.md). Šest studenata bira samostalne kartice iz [nedeljnog rasporeda](../docs/roadmap-mvp.md). Kolega koji radi na S3 nastavlja od T05a, ostali od kartica za osnovu i odgovarajuće module.
 
-U prvoj iteraciji API vraća probne podatke iz koda ili JSON fajlova.
-Nema baze, autentifikacije niti stvarnih fajlova. Takvu demonstracionu
-aplikaciju koristimo lokalno.
+Proverene zajedničke komande za start, migracije i testiranje stižu uz T01. Uz svaku raniju samostalnu proveru navedite komandu kojom se može ponoviti.
 
-Pogledajte [prvu iteraciju](../docs/prva-iteracija.md) i
-[odluke](../docs/odluke.md). Uputstvo za pokretanje cele aplikacije održava se
-u [korenom README-u](../README.md).
+Okruženje za prvi tiket i nastavak posle spajanja opisani su u [smernicama za lokalni rad](../docs/lokalni-pocetak.md).

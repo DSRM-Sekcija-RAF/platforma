@@ -31,7 +31,7 @@ body:
     id: prihvatanje
     attributes:
       label: Kriterijumi prihvatanja i provera
-      description: Navedite uspešan i relevantan neuspešan scenario, kao i funkcionalne i integracione provere za ovaj obim.
+      description: Navedite uspešan i relevantan neuspešan scenario, kao i funkcionalne i integracione provere za ovaj obim. Pre spajanja sledite [završnu proveru svih testova](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/CONTRIBUTING.md#završna-provera-pre-spajanja).
       placeholder: "- [ ] ..."
     validations:
       required: true

@@ -4,6 +4,15 @@ Zajednički projekat za razvoj veb-platforme za komunikaciju i deljenje sadržaj
 Prvi korisnici su članovi sekcije. Aplikaciju oblikujemo tako da kasnije može da
 posluži i drugim zajednicama.
 
+## Specifikacija MVP-a
+
+- [Arhitektura MVP-a](docs/MVP_arhitektura.md) — moduli, model podataka, API, događaji, greške i očekivano ponašanje. Ovde potraži odeljak na koji se poziva tvoj tiket.
+- [Obim MVP-a](docs/obim.md) — šta isporučujemo u prvoj verziji, koja ograničenja prihvatamo i šta ostaje za kasnije.
+- [Dnevnik odluka](docs/odluke.md) — koje smo odluke doneli, zašto i kako predložiti promenu.
+- [Slučajevi upotrebe i skice interfejsa](docs/slucajevi-upotrebe-mvp.md) — šta korisnik može da uradi i kako izgleda tok otpremanja fajla.
+
+[Sva dokumentacija u direktorijumu `docs/`](docs/)
+
 ## Počni ovde
 
 Otvori [tablu zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1), izaberi slobodan tiket iz **Spremno za rad**, dodeli ga sebi i pomeri u **U radu**. U tiketu su opis ponašanja, prethodnici i deo specifikacije koji treba pročitati. Oznake poput T02 koriste se i u roadmapu i u naslovima GitHub tiketa.
@@ -14,8 +23,6 @@ Otvori [tablu zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1), iz
 | Prvi put kloniram repo, pokrenem svoj lokalni test ili nastavim posle spajanja | [Lokalni početak — konkretni koraci za svih osmoro](docs/lokalni-pocetak.md) |
 | Dam agentu tiket, razjasnim očekivanja, sprovedem TDD i pokrenem nezavisan pregled | [Rad sa LLM-om — promptovi i obrađen primer](docs/vodic-za-rad-sa-llm.md) |
 | Otvorim granu, uskladim je sa dev, predam PR i demonstriram rezultat | [Grane, provere i spajanje](CONTRIBUTING.md) |
-| Proverim ponašanje, API, podatke ili raniju odluku | [Arhitektura](docs/MVP_arhitektura.md) · [Dnevnik odluka](docs/odluke.md) · [Obim MVP-a](docs/obim.md) |
-| Razumem korisnički cilj i šta prikazati tokom otpremanja | [Slučajevi upotrebe i skice interfejsa](docs/slucajevi-upotrebe-mvp.md) |
 
 ### Prolazak na prvoj sesiji · oko pet minuta
 

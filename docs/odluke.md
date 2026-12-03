@@ -97,6 +97,4 @@ Za MVP važe sledeća pravila:
 
 ## Kako beležimo novu odluku
 
-Za važnu odluku dopišite datum, pitanje, izabrano rešenje, kratak razlog,
-razmotrenu alternativu i posledice.
-Ako se odluka promeni, sačuvajte trag prethodne odluke i objasnite promenu.
+Zapis odluke sadrži datum, pitanje, izabrano rešenje, obrazloženje, razmotrenu alternativu i posledice. Pri promeni odluke dnevnik čuva prethodnu odluku i razlog promene.

@@ -34,6 +34,7 @@ uz implementaciju osnove.
 4. [Prva iteracija](docs/prva-iteracija.md) je istorijski plan, ne aktuelna specifikacija.
 5. Izmene predajte prema [uputstvu za doprinos](CONTRIBUTING.md).
 6. Specifikacija [arhitekture](docs/MVP_arhitektura.md)
+7. [Slučajevi upotrebe i skice interfejsa](docs/slucajevi-upotrebe-mvp.md)
 
 ## Struktura
 

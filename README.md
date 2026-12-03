@@ -4,37 +4,33 @@ Zajednički projekat za razvoj veb-platforme za komunikaciju i deljenje sadržaj
 Prvi korisnici su članovi sekcije. Aplikaciju oblikujemo tako da kasnije može da
 posluži i drugim zajednicama.
 
-## Specifikacija MVP-a
+## Počni ovde
 
-[Arhitektura MVP-a](docs/MVP_arhitektura.md) definiše module, model podataka,
-tokove, API-je, greške i provere. [Dnevnik odluka](docs/odluke.md) beleži važeći
-dizajn i obrazloženja; [obim](docs/obim.md) izdvaja ograničenja i dalji razvoj.
+Otvori [tablu zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1), izaberi slobodan tiket iz **Spremno za rad**, dodeli ga sebi i pomeri u **U radu**. U tiketu su opis ponašanja, prethodnici i deo specifikacije koji treba pročitati. Oznake poput T02 koriste se i u roadmapu i u naslovima GitHub tiketa.
 
-## Prethodni zadaci za razradu dokumentacije
+| Šta želiš da uradiš | Gde da pogledaš |
+|---|---|
+| Izaberem prvi ili naredni tiket, vidim šta je spremno i koga moj rad otključava | [Raspodela i svih 47 tiketa](docs/roadmap-mvp.md) · [Kako se ažurira tabla](docs/nacin-rada.md) |
+| Prvi put kloniram repo, pokrenem svoj lokalni test ili nastavim posle spajanja | [Lokalni početak — konkretni koraci za svih osmoro](docs/lokalni-pocetak.md) |
+| Dam agentu tiket, razjasnim očekivanja, sprovedem TDD i pokrenem nezavisan pregled | [Rad sa LLM-om — promptovi i obrađen primer](docs/vodic-za-rad-sa-llm.md) |
+| Otvorim granu, uskladim je sa dev, predam PR i demonstriram rezultat | [Grane, provere i spajanje](CONTRIBUTING.md) |
+| Proverim ponašanje, API, podatke ili raniju odluku | [Arhitektura](docs/MVP_arhitektura.md) · [Dnevnik odluka](docs/odluke.md) · [Obim MVP-a](docs/obim.md) |
+| Razumem korisnički cilj i šta prikazati tokom otpremanja | [Slučajevi upotrebe i skice interfejsa](docs/slucajevi-upotrebe-mvp.md) |
 
-- [Završno usaglašavanje dokumentacije](docs/usaglasavanje-dokumentacije-mvp.md)
-- [Od slučajeva upotrebe do skice interfejsa](docs/zadatak-slucajevi-upotrebe-mvp.md)
+### Prolazak na prvoj sesiji · oko pet minuta
 
-Ovi zadaci čuvaju kontekst predaje; važeće ponašanje definiše specifikacija.
+1. **Tabla.** Otvorite kolonu **Spremno za rad** i pokažite jedan tiket, recimo T02. Pronađite kriterijum prihvatanja i kartice koje posle njegovog spajanja mogu da krenu.
+2. **Lokalna grana.** U smernicama za lokalni početak pronađite komandu za otvaranje grane iz `origin/dev` i red za svoj zadatak. Frontend T02 i T16a mogu početi istovremeno.
+3. **Razgovor sa agentom.** Otvorite prvi prompt iz LLM vodiča. Na jednom scenariju objasnite šta student treba da potvrdi pre pisanja prvog testa i kako prepoznaje očekivani pad.
+4. **Predaja.** Pokažite gde nosilac beleži testove i nezavisni pregled. Student spaja svoj PR u `dev` i pomera spremne naslednike. Mentor proverava povezanu verziju za `main`.
 
-## Trenutno stanje
+Zajedničke komande za pokretanje aplikacije stižu kroz T01 i T02. Dok ti tiketi traju, koristite lokalne korake za svoju karticu.
 
-Repozitorijum sadrži specifikaciju i početne direktorijume za frontend i backend.
-**Aplikacija još nije implementirana i nema komandu za pokretanje.**
+## Prethodni zadaci
 
-Sledeći korak je priprema implementacionih zadataka i lokalnog razvojnog
-okruženja prema specifikaciji. Provereno uputstvo za pokretanje dodaje se
-uz implementaciju osnove.
-
-## Odakle početi
-
-1. Pročitajte [ciljeve i granice projekta](docs/obim.md).
-2. Pročitajte relevantne tokove i ugovore u arhitekturi.
-3. Proverite važeće [odluke dizajna](docs/odluke.md).
-4. [Prva iteracija](docs/prva-iteracija.md) je istorijski plan, ne aktuelna specifikacija.
-5. Izmene predajte prema [uputstvu za doprinos](CONTRIBUTING.md).
-6. Specifikacija [arhitekture](docs/MVP_arhitektura.md)
-7. [Slučajevi upotrebe i skice interfejsa](docs/slucajevi-upotrebe-mvp.md)
+- [Završno usaglašavanje specifikacije](docs/usaglasavanje-dokumentacije-mvp.md)
+- [Zadatak za dijagram i skice](docs/zadatak-slucajevi-upotrebe-mvp.md)
+- [Raniji plan prve iteracije](docs/prva-iteracija.md)
 
 ## Struktura
 

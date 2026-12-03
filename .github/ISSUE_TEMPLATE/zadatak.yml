@@ -31,21 +31,21 @@ body:
     id: prihvatanje
     attributes:
       label: Kriterijumi prihvatanja i provera
-      description: Navedite proverljive rezultate i relevantan neuspešan slučaj.
+      description: Navedite uspešan i relevantan neuspešan scenario, kao i funkcionalne i integracione provere za ovaj obim.
       placeholder: "- [ ] ..."
     validations:
       required: true
   - type: textarea
     id: odgovornosti
     attributes:
-      label: Nosilac, saradnici i pregledalac
-      description: Dodajte GitHub naloge kada su poznati i dodelite zadatak nosiocu.
+      label: Nosilac i podela rada
+      description: Popunite pri preuzimanju. Obično jedan student. Za nedeljiv tok navedite nosioca i podelu scenarija i fajlova (najviše troje ukupno).
     validations:
-      required: true
+      required: false
   - type: textarea
     id: zavisnosti
     attributes:
       label: Zavisnosti i otvorena pitanja
-      description: Povežite druge zadatke i dogovore. Ako ih nema, napišite „Nema”.
+      description: Povežite neposredne prethodnike i naslednike iz roadmapa. Za početnu ili završnu karticu označite gde ih nema. Navedite i otvorene prepreke. Posle spajanja proverite spremnost svakog naslednika.
     validations:
       required: true

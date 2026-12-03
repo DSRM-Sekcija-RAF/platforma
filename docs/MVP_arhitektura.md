@@ -967,10 +967,12 @@ Prijava: POST /auth/login {email, password}
   1. Ograničenje brzine → 429
   2. Učitati nalog po lower(email); proveriti Argon2id.
      Nepoznat email: izvršiti Argon2id nad lažnim hešom — isto vreme odgovora
-  3. status = disabled → 403
+     Nepoznat email ili pogrešna lozinka → 401 invalid_credentials
+  3. Posle ispravnih kredencijala otvoriti transakciju i zaključati red naloga
+     (SELECT … FOR UPDATE). Sada proveriti status: disabled → 403 account_disabled.
   4. INSERT session {account_id, refresh_token_hash, expires_at = now + 7d};
      UPDATE account SET last_login_at = now()
-  5. Odgovor: {access_token} u telu, refresh token u kolačiću
+  5. Commit transakcije iz koraka 3–4, pa odgovor: {access_token} u telu, refresh token u kolačiću
 
 Autentifikacija zahteva (API sloj → Auth.verify_access):
   1. Bearer token iz zaglavlja Authorization; potpis i istek (bez baze)
@@ -984,12 +986,13 @@ Obnova: POST /auth/refresh   (bez tela; token iz kolačića)
      SET refresh_token_hash = :novi, expires_at = now + 7d
    WHERE refresh_token_hash = :stari AND revoked_at IS NULL AND expires_at > now()
   → 1 red: nov access token + nov kolačić
-  → 0 redova: 401 token_revoked
+  → 0 redova: 401 token_revoked (i za sesiju prethodno opozvanu blokadom naloga)
   Klijent obnavlja serijski (jedna obnova u toku po uređaju).
 
 Opoziv:
   odjava / „ubij sesiju": UPDATE session SET revoked_at = now() WHERE id = :sid
-  blokada naloga: account.status = 'disabled' + opoziv svih sesija naloga
+  blokada naloga: u jednoj transakciji prvo zaključati isti red naloga,
+    postaviti account.status = 'disabled', zatim opozvati sve njegove sesije
   + događaj session.revoked → Real-time zatvara WS konekcije sesije (4006)
 ```
 
@@ -1009,7 +1012,7 @@ Profil tuđeg naloga se vidi samo ako korisnici dele bar jednu zajednicu, ali **
 
 #### Konkurentnost
 
-Nema deljenog stanja osim brojača ograničenja. Uslovni `UPDATE` pri obnovi serijalizuje konkurentne obnove: uspeva samo jedna.
+U dve transakcije proveriti oba redosleda prijave i blokade. Ako blokada prva dobije bravu i bude potvrđena, prijava sa ispravnom lozinkom dobija 403 i sesija ne nastaje. Ako prijava prva potvrdi novu sesiju, blokada opoziva i nju, pa obnova dobija 401. U memoriji su deljeni brojači ograničenja. Uslovni `UPDATE` pri obnovi serijalizuje konkurentne obnove: uspeva samo jedna.
 
 ---
 
@@ -1763,8 +1766,8 @@ Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pre
 | 401 | `unauthenticated` | nema `Authorization` zaglavlja | API sloj |
 | 401 | `invalid_credentials` | pogrešna lozinka ili nepoznat email (ista poruka i vreme) | Auth |
 | 401 | `token_expired` | istekao access token → klijent obnavlja | Auth |
-| 401 | `token_revoked` | sesija opozvana ili istekla; refresh nepoznat | Auth |
-| 403 | `account_disabled` | blokiran nalog pri prijavi ili obnovi | Auth |
+| 401 | `token_revoked` | sesija je istekla ili je opozvana (uključujući opoziv pri blokadi naloga), ili je refresh token nepoznat | Auth |
+| 403 | `account_disabled` | samo pri prijavi blokiranog naloga sa ispravnim kredencijalima | Auth |
 | 403 | `forbidden` | nije aktivan član zajednice ili nema dozvolu za radnju | Guild (preko svih) |
 | 404 | `channel_not_found` | kanal ne postoji | Guild, Message |
 | 404 | `guild_not_found` | zajednica ne postoji | Guild |
@@ -1841,6 +1844,9 @@ Rastući razmak (predlog): 1 s, 2 s, 4 s… do 30 s, sa slučajnim odstupanjem �
 |---|---|---|---|
 | Neispravan id | loš format u putanji | 400 `invalid_id` | poruka o neispravnom zahtevu |
 | Bez tokena | poziv bez prijave | 401 `unauthenticated` | prijava |
+| Pogrešni kredencijali | `POST /auth/login` sa pogrešnom lozinkom blokiranog naloga ili nepoznatim emailom | 401 `invalid_credentials` | ista poruka o neispravnim kredencijalima |
+| Prijava blokiranog naloga | `POST /auth/login` sa ispravnim emailom i lozinkom blokiranog naloga | 403 `account_disabled` | prikazuje poruku o blokadi na stranici za prijavu |
+| Obnova posle blokade naloga | prijaviti se dok je nalog aktivan, blokirati nalog, zatim pozvati `POST /auth/refresh` sa sačuvanim kolačićem opozvane sesije | 401 `token_revoked` | briše stanje sesije i vraća korisnika na prijavu |
 | Istekao token | prošlo 15 min | 401 `token_expired` | obnova i ponovljen zahtev, bez vidljive greške |
 | Opozvana sesija | „ubij sesiju" na drugom uređaju | 401 `token_revoked`; WS 4006 | prijava, bez ponovnog povezivanja |
 | Ne-član | tuđa zajednica | 403 `forbidden` | „Nemate pristup" |
@@ -2103,6 +2109,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 55 | Pri finalizaciji se kopija `verify/<id>` → `files/<sha256>` radi pre transakcije, bez brava; pod bravom reda `blob` ostaje samo `stat` sa kratkim rokom, a ako objekta nema, rollback i nova kopija (§7.4). Dopuna odluka 48 i 49. | spora kopija u skladištu ne drži brave sesije i člana, pa ne odlaže odjavu, opoziv ni uklanjanje člana; provera pod bravom i dalje štiti od istovremenog čišćenja bloba | samo kratak rok na kopiju u transakciji (brave se drže koliko traje kopija); kopija posle commit-a (resurs bez sadržaja) |
 | 56 | Referentna implementacija je `S3BlobStore` nad RustFS-om; zamenjuje izbor Garage-a iz odluke 11. Ugovor U1–U9 i tokovi iz §7.4 ostaju obavezni. | probni projekat [s3-prokol-primer](https://github.com/DSRM-Sekcija-RAF/s3-prokol-primer) daje osnovu za direktan prenos; pokrivenost celog ugovora proverava se tokom implementacije | Garage i druga S3-kompatibilna skladišta, uz iste ugovorne provere |
 | 57 | Posle odbijene finalizacije slušalac `upload.completed` čisti kopiju `files/<sha256>` samo ako nema referenci, pod bravom reda `blob`. Događaj nosi `expected_sha256` i `expected_size`; nezavršen zapis događaja omogućava ponavljanje i kada red `upload` više ne postoji (§7.4). | kopija pre transakcije ne ostaje trajno bez zapisa za čišćenje; drugi resurs sa istim sadržajem se čuva | bezuslovno brisanje ključa; čišćenje samo `staging/` i `verify/` |
+| 58 | Usvojeno 3. decembra 2026. Za blokiran nalog `POST /auth/login` vraća `403 account_disabled` tek posle provere ispravnih kredencijala. Obnova prethodno opozvane sesije preko `POST /auth/refresh` vraća `401 token_revoked` i kada je sesija opozvana blokadom naloga (§7.1, §9.3, §9.6). | Provera lozinke pre provere statusa sprečava otkrivanje blokade pri pogrešnim kredencijalima. Blokada opoziva sve sesije naloga, pa za obnovu važi pravilo opoziva iz odluke 42. | Zamenjeno je ranije pravilo iz §9.3 po kojem je i obnova sesije blokiranog naloga vraćala `403 account_disabled`. |
 
 ---
 

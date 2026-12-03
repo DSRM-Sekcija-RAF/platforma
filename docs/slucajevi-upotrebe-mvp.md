@@ -58,11 +58,16 @@ grupe Deljenje materijala. Skice pokazuju uobičajen tok i jednu situaciju
 sadržaj (heš i veličinu). Korisnik vidi stanje „obrađuje se..." i zna da ne
 mora ništa da radi. Materijal u tom trenutku nije dostupan za prilog, a
 završetak stiže sam, u realnom vremenu, bez osvežavanja stranice.
+Ako potvrda preko WebSocket-a izostane ili se veza prekine, interfejs
+periodično proverava status otpremanja preko API-ja do konačnog ishoda.
+Uspeh prikazuje tek kada server potvrdi da je obrada završena, a u slučaju
+neuspeha prikazuje odgovarajuću poruku.
 
 **Situacija neuspeha (korak 5):** fajl je veći od dozvoljenog maksimuma, pa
 prenos nije ni počeo (greška 413). Korisnik dobija jasnu poruku šta nije
-uspelo i zašto, sa dugmetom „Pokušaj ponovo", pa može da proveri fajl i
-odmah ponovi.
+uspelo i zašto. Dugme „Pokušaj ponovo" sa skice ponovo otvara izbor fajla,
+da korisnik izabere drugi ili umanjeni fajl; ne pokreće automatski ponovno
+slanje istog prevelikog fajla.
 
 **Otvoreno pitanje:** tačna granica maksimalne veličine fajla je konfiguracija
 koju treba uskladiti; označeno je na skici. Pitanja otvorena za usaglašavanje

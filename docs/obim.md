@@ -21,9 +21,7 @@ sesija. Obim prilagođavamo fakultetskim obavezama.
 ## Organizacija proizvoda
 
 - Jedna aplikacija, sa modulima za komunikaciju i materijale.
-- Dva tima, približno četiri do pet članova po timu.
 - Zajednički repozitorijum, frontend i backend.
-- Mentor vodi projekat; koordinatori timova mogu se menjati po iteracijama.
 - Razvijamo sopstvenu aplikaciju uz standardne biblioteke i razvojne okvire.
 
 ## Prva iteracija
@@ -61,7 +59,7 @@ detaljnu prioritizaciju; nisu svi automatski prihvaćeni niti odbačeni.
 ## Hosting i način rada
 
 Prve nedelje radimo lokalno. Kasnije koristimo fakultetski server i prolazimo
-kroz izbor, zakup i postavljanje na komercijalni server zajedno sa mentorom.
+kroz izbor, zakup i postavljanje na komercijalni server za razvoj i pilot.
 Ciljni mesečni budžet za mali pilot je najviše 15–20 USD, uz proveru dodatnih
 troškova. Dobavljač još nije izabran.
 
@@ -73,20 +71,28 @@ Detaljniju evaluaciju i istraživački rad razvijamo nakon prvog MVP-a.
 
 Prema odluci od 26. novembra 2026, testovi opterećenja i komponentni benchmarkovi uvode se posle prvog pilota/MVP-a; nisu uslov za njegovu implementaciju ili puštanje u pilot. Funkcionalne, bezbednosne, arhitekturne provere i osnovne provere oporavka ostaju deo razvoja MVP-a. Detaljan redosled je u [arhitekturi, §10.5](MVP_arhitektura.md#105-redosled-uvođenja).
 
+Obavezne funkcionalne provere MVP-a (odluke 45–48) obuhvataju: zakasnele događaje kanala, brisanje kanala tokom upisa, reviziju poruke, konkurentan `complete`, prepis staging objekta posle `complete` i nastavak verifikacije posle prekida, uključujući čišćenje kopije nakon odbijene finalizacije (odluka 57; [arhitektura, §10.1](MVP_arhitektura.md#101-fitness-funkcije)). Korisnik kroz status otpremanja dobija stanje i razlog neuspeha ([§7.4](MVP_arhitektura.md#74-file)).
+
 ## Poznata ograničenja MVP-a
 
 | Ograničenje | Posledica | Zaštita posle MVP-a |
 |---|---|---|
-| **Slušalac koji padne ponavlja se tek pri restartu** | do restarta posledica izostaje: npr. podaci obrisanog kanala ostaju, otpremanje ostaje nezavršeno, uklonjen član i dalje prima događaje kanala. Neuspeli događaji su vidljivi u `platform.event_publication` sa statusom `FAILED` | periodično ponovno slanje (`IncompleteEventPublications`) uz okidač po starosti |
+| **Slušalac koji padne ponavlja se tek pri restartu** | Zapis ostaje `FAILED` u `platform.event_publication` do ponovne obrade. Čišćenje podataka ili završetak otpremanja mogu kasniti, ali opoziv pristupa ne čeka restart: REST i WS proveravaju trenutno stanje (§7.1–7.5). | periodično ponovno slanje (`IncompleteEventPublications`) uz okidač po starosti |
 | **Završetak događaja nije u transakciji slušaoca** (Spring Modulith 2.1) | pad između posla slušaoca i oznake završetka znači ponovnu isporuku | idempotentni slušaoci (obavezni); prelazak na 2.2 |
 | **Ponovna upotreba refresh tokena se ne otkriva** | ukraden token se ne razlikuje od običnog nevažećeg | kolona `previous_refresh_token_hash` |
-| **Izmene i brisanja starijih poruka se ne nadoknađuju po `seq`** | posle prekida klijent vidi nove poruke i poslednju stranu; starije izmene tek pri sledećem učitavanju | posebni brojač izmena po kanalu |
+| **Izmene i brisanja starijih poruka se ne nadoknađuju po `seq`** | posle prekida klijent vidi nove poruke i poslednju stranu; starije izmene tek pri sledećem učitavanju. `revision` (§5.9) sprečava vraćanje starijeg stanja, ali ne nadoknađuje propušteno | posebni brojač izmena po kanalu |
 | **Obrisan blob je odmah nepovratan** | greškom obrisan materijal se ne može vratiti | period odlaganja pre brisanja |
 | **Resursi-prilozi ostaju posle brisanja poruke ili kanala** | materijal poslat samo u razgovoru postaje nedostupan kroz interfejs, a zauzima mesto (File ne čita `message.attachment`) | događaj `attachment.removed` i čišćenje |
 | **Nema prenosa vlasništva** | Vlasnik ne može da napusti zajednicu | radnja prenosa |
 | **Prisustvo i brojači ograničenja brzine se gube pri restartu** | kratko pogrešno „van mreže"; ograničenja kreću od nule | deljeno stanje kod više instanci |
 | **Jedna instanca** | restart ili pad prekida uslugu dok se aplikacija ne podigne | više instanci (§13) |
 | **Podaci su na jednom serveru** | gubitak servera znači gubitak podataka | replika baze |
+| **Već izdat potpisani URL ne opoziva se pojedinačno** (odluka 43) | Posle uklanjanja člana ili opoziva sesije, GET važi do 300 s od izdavanja, a PUT do 15 min od izdavanja, samo za `staging/<upload_id>` i bez prava na finalizaciju. Istek sprečava nov zahtev, ali ne prekida nužno prenos u toku. | Ako je potreban opoziv pre isteka, proveravati pravo pristupa pri svakom zahtevu za prenos. |
+| **Zastala verifikacija čeka restart** | pri privremenom kvaru skladišta ili baze otpremanje ostaje `verifying` (vidljivo u `GET /files/uploads/{id}`); ako restart dođe posle isteka U6 (1–2 dana), ishod je `expired` sa `content_missing` | periodično ponovno slanje (§13) |
+| **Svako otpremanje pravi jednu dodatnu kopiju u skladištu** (snimak `verify/`, odluka 48) | dvostruko pisanje pri verifikaciji; za fajlove do konfigurisanog maksimuma prihvatljivo | heš u toku upisa snimka iz aplikacije, ako merenje pokaže problem |
+| **Zakasneli `delete` u skladištu može da ukloni ponovo upotrebljen objekat** (odluka 49) | ako poziv `delete` pri čišćenju istekne, a skladište ga izvrši posle finalizacije istog sadržaja, resurs može ostati bez objekta; ponovno otpremanje može vratiti sadržaj, ali automatski oporavak nije garantovan (§7.4). Poznato ograničenje MVP-a | posle MVP-a: ključ objekta jedinstven po kopiji |
+| **Finalizacija pod bravom zove skladište** (`stat`, odluka 55) | brave sesije, člana i bloba drže se najduže koliko traje kratka provera (predlog 2 s); spor `stat` daje privremeni kvar i ponavljanje pri restartu, ne blokira opoziv duže od roka | ključ objekta jedinstven po kopiji, pa provera pod bravom nije potrebna |
+
 
 ---
 

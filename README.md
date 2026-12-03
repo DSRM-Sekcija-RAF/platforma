@@ -4,31 +4,34 @@ Zajednički projekat za razvoj veb-platforme za komunikaciju i deljenje sadržaj
 Prvi korisnici su članovi sekcije. Aplikaciju oblikujemo tako da kasnije može da
 posluži i drugim zajednicama.
 
-## Aktuelni zadatak — završno usaglašavanje dokumentacije
+## Specifikacija MVP-a
 
-[Uputstvo za studente: završno usaglašavanje dokumentacije za MVP](docs/usaglasavanje-dokumentacije-mvp.md)
-sadrži pitanja, smernice, rok i način predaje za narednu sesiju.
-To je polazna tačka za aktuelni rad na dokumentaciji, pre implementacije MVP-a.
+[Arhitektura MVP-a](docs/MVP_arhitektura.md) definiše module, model podataka,
+tokove, API-je, greške i provere. [Dnevnik odluka](docs/odluke.md) beleži važeći
+dizajn i obrazloženja; [obim](docs/obim.md) izdvaja ograničenja i dalji razvoj.
 
-## Aktuelni zadatak za frontend
+## Prethodni zadaci za razradu dokumentacije
 
-[Od slučajeva upotrebe do skice interfejsa](docs/zadatak-slucajevi-upotrebe-mvp.md)
+- [Završno usaglašavanje dokumentacije](docs/usaglasavanje-dokumentacije-mvp.md)
+- [Od slučajeva upotrebe do skice interfejsa](docs/zadatak-slucajevi-upotrebe-mvp.md)
+
+Ovi zadaci čuvaju kontekst predaje; važeće ponašanje definiše specifikacija.
 
 ## Trenutno stanje
 
-Repozitorijum sadrži organizaciju projekta, dogovoreni pravac i zadatke prve
-iteracije. **Implementacija i tehnološki stek još nisu postavljeni.** Projekat
-trenutno nema komandu za pokretanje.
+Repozitorijum sadrži specifikaciju i početne direktorijume za frontend i backend.
+**Aplikacija još nije implementirana i nema komandu za pokretanje.**
 
-Prvi zajednički zadatak je izbor tehnologija i postavljanje lokalnog razvojnog
-okruženja. Kada to proradi, ovde treba dodati provereno uputstvo za pokretanje.
+Sledeći korak je priprema implementacionih zadataka i lokalnog razvojnog
+okruženja prema specifikaciji. Provereno uputstvo za pokretanje dodaje se
+uz implementaciju osnove.
 
 ## Odakle početi
 
 1. Pročitajte [ciljeve i granice projekta](docs/obim.md).
-2. Prođite kroz [zadatke prve iteracije](docs/prva-iteracija.md).
-3. Zapišite izbor tehnologija u [dogovore i odluke](docs/odluke.md).
-4. Dogovorite nosioce zadataka prema [načinu rada timova](docs/nacin-rada.md).
+2. Pročitajte relevantne tokove i ugovore u arhitekturi.
+3. Proverite važeće [odluke dizajna](docs/odluke.md).
+4. [Prva iteracija](docs/prva-iteracija.md) je istorijski plan, ne aktuelna specifikacija.
 5. Izmene predajte prema [uputstvu za doprinos](CONTRIBUTING.md).
 6. Specifikacija [arhitekture](docs/MVP_arhitektura.md)
 
@@ -41,22 +44,9 @@ okruženja. Kada to proradi, ovde treba dodati provereno uputstvo za pokretanje.
 | `docs/` | Zahtevi, odluke, zadaci i objašnjenja |
 | `.github/` | Šabloni za zadatke i pregled izmena |
 
-Oba tima rade u jednom repozitorijumu. Svaki tim razvija svoj modul kroz
-frontend i backend. Zajedničke delove usklađuju koordinatori oba tima.
-
-## Cilj prve iteracije
-
-Jedna lokalna aplikacija sa dva ekrana i probnim podacima:
-
-- **Komunikacija:** izbor kanala i čitanje njegovih probnih poruka.
-- **Materijali:** izbor foldera i pregled probnih zapisa o datotekama.
-
-Podatke vraća lokalni backend. Prijava, baza, slanje poruka i rad sa stvarnim
-fajlovima dolaze u narednim iteracijama.
-
 ## Lokalno pokretanje — dopuniti nakon postavljanja osnove
 
-Odgovorni za zajedničku osnovu ovde upisuju:
+Uputstvo za lokalno pokretanje treba da sadrži:
 
 - potrebne alate i njihove proverene verzije;
 - tačne komande za instalaciju i pokretanje frontenda i backenda;
@@ -64,10 +54,4 @@ Odgovorni za zajedničku osnovu ovde upisuju:
 - lokalne adrese i način provere da sve radi;
 - način pripreme probnih podataka i rešavanje poznatih problema.
 
-Uputstvo proverava član koji nije postavljao okruženje.
-
-## Status dogovora
-
-Polazni dogovor je zabeležen 28. oktobra 2026. Rok prve iteracije je sledeća
-sesija, 4. novembra 2026, osim ako mentor i timovi dogovore drugačije.
-Širi cilj je upotrebljiv MVP za približno šest do osam nedelja.
+Pokretanje treba proveriti u čistom lokalnom okruženju.

@@ -29,7 +29,7 @@ Otvori [tablu zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1), iz
 1. **Tabla.** Otvorite kolonu **Spremno za rad** i pokažite jedan tiket, recimo T02. Pronađite kriterijum prihvatanja i kartice koje posle njegovog spajanja mogu da krenu.
 2. **Lokalna grana.** U smernicama za lokalni početak pronađite komandu za otvaranje grane iz `origin/dev` i red za svoj zadatak. Frontend T02 i T16a mogu početi istovremeno.
 3. **Razgovor sa agentom.** Otvorite prvi prompt iz LLM vodiča. Na jednom scenariju objasnite šta student treba da potvrdi pre pisanja prvog testa i kako prepoznaje očekivani pad.
-4. **Predaja.** Pokažite gde nosilac beleži testove i nezavisni pregled. Student spaja svoj PR u `dev` i pomera spremne naslednike. Mentor proverava povezanu verziju za `main`.
+4. **Predaja.** Pokažite gde nosilac beleži testove i nezavisni pregled. Otvorite [završnu proveru pre spajanja](CONTRIBUTING.md#završna-provera-pre-spajanja). Kada prođu svi postojeći testovi na izmeni sa aktuelnim `dev`, student spaja PR i pomera spremne naslednike. Mentor proverava povezanu verziju za `main`.
 
 Zajedničke komande za pokretanje aplikacije stižu kroz T01 i T02. Dok ti tiketi traju, koristite lokalne korake za svoju karticu.
 

@@ -1,0 +1,16 @@
+name: platforma
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: platforma
+      POSTGRES_USER: platforma
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Kopiraj .env.example u .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:

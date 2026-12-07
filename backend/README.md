@@ -89,7 +89,7 @@ Spring Boot sam pokreće bazu iz `compose.yaml` (PostgreSQL 18), povezuje se na 
 curl http://localhost:8080/actuator/health
 ```
 
-U Windows PowerShell-u kucaj `curl.exe`: tamo je `curl` drugi alat i za `503` ne prikazuje telo odgovora.
+U Windows PowerShell-u kucaj `curl.exe`: tamo je `curl` drugi alat (`Invoke-WebRequest`), koji odgovor `503` prijavljuje kao grešku umesto da ga samo ispiše.
 
 Kad baza radi, odgovor je `200` sa `"status":"UP"` i `"db":{"status":"UP"}`. Kad baza ne radi, odgovor je `503` sa `"status":"DOWN"` i `"db":{"status":"DOWN"}`. Taj odgovor stiže tek posle oko 30 s, koliko aplikacija čeka na vezu sa bazom (podrazumevani `connection-timeout` za Hikari).
 
@@ -102,7 +102,7 @@ Flyway primenjuje migracije automatski pri svakom startu aplikacije i u testovim
 - Mesto: `src/main/resources/db/migration/<šema>/V<broj>__<opis>.sql` (§4.4). Između broja i opisa idu dve donje crte; pogrešno ime ruši start (`Invalid versioned migration name format`), umesto da se migracija tiho preskoči.
 - `V1` pravi prazne šeme `auth`, `users`, `guild`, `message`, `file` i `platform` (T01). Tvoja migracija ne pravi šemu.
 - Broj verzije je zajednički za ceo backend: dva fajla ne smeju imati isti broj, ni u različitim folderima (aplikacija tada ne startuje: `Found more than one migration with version …`). Ako tiket ima migracije za dve šeme, drugi fajl dobija podverziju, npr. `auth/V2__…sql` i `users/V2_1__…sql` (verzija 2.1).
-- Prve SQL kartice imaju rezervisane različite verzije: `V2` T06a ([#21](https://github.com/DSRM-Sekcija-RAF/platforma/issues/21#issuecomment-7489703447)), `V3` T12a ([#32](https://github.com/DSRM-Sekcija-RAF/platforma/issues/32#issuecomment-7489704260)), `V4` T17a ([#43](https://github.com/DSRM-Sekcija-RAF/platforma/issues/43#issuecomment-7489705274)). Spajaju se rastućim redom ([raspored](../docs/roadmap-mvp.md), „Dogovor na početku prve sesije”). Ako ranija migracija kasni, kasnija može da se spoji prva; zakašnjela tada pre svog prvog spajanja dobija sledeću slobodnu verziju. Verzija niža od već primenjene ruši start nad postojećom bazom (`Detected resolved migration not applied to database`), a testovi to ne vide jer uvek kreću od prazne baze.
+- Prve SQL kartice imaju različite verzije: `V2` i `V3` T06a (spojeno, [#68](https://github.com/DSRM-Sekcija-RAF/platforma/pull/68)), `V4` T17a ([#43](https://github.com/DSRM-Sekcija-RAF/platforma/issues/43#issuecomment-7489705274)), `V5` T12a ([#32](https://github.com/DSRM-Sekcija-RAF/platforma/issues/32#issuecomment-7491572894)). Spajaju se rastućim redom ([raspored](../docs/roadmap-mvp.md), „Dogovor na početku prve sesije”). Ako ranija migracija kasni, kasnija može da se spoji prva; zakašnjela tada pre svog prvog spajanja dobija sledeću slobodnu verziju. Verzija niža od već primenjene ruši start nad postojećom bazom (`Detected resolved migration not applied to database`), a testovi to ne vide jer uvek kreću od prazne baze.
 - Primenjena migracija se ne menja. Ispravka ide kao nova migracija.
 
 ### Provera pred spajanje migracije
@@ -125,7 +125,7 @@ Pri spajanju se proveravaju prazna baza i nadogradnja sa prethodnog stanja na `d
 
 ## Ako nešto ne radi
 
-- **Port 5432 je zauzet** (npr. lokalno instaliran PostgreSQL): u `.env` postavi `POSTGRES_PORT=5433`. Kad Docker radi u WSL-u, zauzet port se ne javlja kao greška: aplikacija stigne do lokalnog PostgreSQL-a i javi `password authentication failed for user "platforma"` ili da korisnik `platforma` ne postoji.
+- **Port 5432 je zauzet** (npr. lokalno instaliran PostgreSQL ili drugi kontejner): u `.env` postavi `POSTGRES_PORT=5433`. Ako port drži drugi kontejner, `docker compose up -d` javlja `port is already allocated`. Ako ga drži PostgreSQL instaliran na Windowsu, a Docker radi u WSL-u, pokretanje baze ne javlja grešku: aplikacija stigne do tog PostgreSQL-a i javi `password authentication failed for user "platforma"` ili da korisnik `platforma` ne postoji.
 - **Port 8080 je zauzet:** `./gradlew bootRun --args='--server.port=8081'`.
 - **Spring ne može da pokrene `docker`** (`Cannot run program "docker"`, npr. kad Docker radi samo u WSL-u, bez Docker Desktop-a): podigni bazu ručno i isključi automatsko pokretanje. Port i lozinka su iz `.env`.
 

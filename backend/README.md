@@ -8,7 +8,7 @@ Okruženje za prvi tiket i nastavak posle spajanja opisani su u [smernicama za l
 
 ## Potrebni alati
 
-- **JDK 17 ili noviji** za pokretanje Gradle-a. Projekat se prevodi za **Javu 25**; ako JDK 25 nije instaliran, Gradle ga preuzima sam (toolchain).
+- **JDK 17 ili noviji** za pokretanje Gradle-a (zahtev Gradle-a 9; isprobano sa 21). Projekat se prevodi za **Javu 25**; ako JDK 25 nije instaliran, Gradle ga preuzima sam (toolchain).
 - **Docker** sa Compose v2, upaljen dok radiš: testovi i lokalna baza rade u kontejnerima.
 - Gradle se ne instalira: koristi se wrapper (`./gradlew`, na Windowsu u PowerShell-u `.\gradlew.bat`).
 
@@ -46,6 +46,8 @@ Spring Boot sam pokreće bazu iz `compose.yaml` (PostgreSQL 18), povezuje se na 
 curl http://localhost:8080/actuator/health
 ```
 
+U Windows PowerShell-u kucaj `curl.exe`: tamo je `curl` drugi alat i za `503` ne prikazuje telo odgovora.
+
 Kad baza radi, odgovor je `200` sa `"status":"UP"` i `"db":{"status":"UP"}`. Kad baza ne radi, odgovor je `503` sa `"status":"DOWN"` i `"db":{"status":"DOWN"}`. Taj odgovor stiže tek posle oko 30 s, koliko aplikacija čeka na vezu sa bazom (podrazumevani `connection-timeout` za Hikari).
 
 Bazu možeš voditi i ručno: `docker compose up -d`, `docker compose stop`, `docker compose down`. Podaci ostaju u volumenu `pgdata`; briše ih tek `docker compose down -v`. Baza je dostupna samo sa tvog računara (`127.0.0.1`).
@@ -54,10 +56,10 @@ Bazu možeš voditi i ručno: `docker compose up -d`, `docker compose stop`, `do
 
 Flyway primenjuje migracije automatski pri svakom startu aplikacije i u testovima; posebna komanda ne postoji.
 
-- Mesto: `src/main/resources/db/migration/<šema>/V<broj>__<opis>.sql` (§4.4).
+- Mesto: `src/main/resources/db/migration/<šema>/V<broj>__<opis>.sql` (§4.4). Između broja i opisa idu dve donje crte; pogrešno ime ruši start (`Invalid versioned migration name format`), umesto da se migracija tiho preskoči.
 - `V1` pravi prazne šeme `auth`, `users`, `guild`, `message`, `file` i `platform` (T01). Tvoja migracija ne pravi šemu.
 - Broj verzije je zajednički za ceo backend: dva fajla ne smeju imati isti broj, ni u različitim folderima (aplikacija tada ne startuje: `Found more than one migration with version …`). Ako tiket ima migracije za dve šeme, drugi fajl dobija podverziju, npr. `auth/V2__…sql` i `users/V2_1__…sql` (verzija 2.1).
-- Prve SQL kartice imaju rezervisane različite verzije: `V2` T06a, `V3` T12a, `V4` T17a. Spajaju se rastućim redom ([raspored](../docs/roadmap-mvp.md), „Dogovor na početku prve sesije”). Ako ranija migracija kasni, kasnija može da se spoji prva; zakašnjela tada pre svog prvog spajanja dobija sledeću slobodnu verziju. Verzija niža od već primenjene ruši start nad postojećom bazom (`Detected resolved migration not applied to database`), a testovi to ne vide jer uvek kreću od prazne baze.
+- Prve SQL kartice imaju rezervisane različite verzije: `V2` T06a ([#21](https://github.com/DSRM-Sekcija-RAF/platforma/issues/21#issuecomment-7489703447)), `V3` T12a ([#32](https://github.com/DSRM-Sekcija-RAF/platforma/issues/32#issuecomment-7489704260)), `V4` T17a ([#43](https://github.com/DSRM-Sekcija-RAF/platforma/issues/43#issuecomment-7489705274)). Spajaju se rastućim redom ([raspored](../docs/roadmap-mvp.md), „Dogovor na početku prve sesije”). Ako ranija migracija kasni, kasnija može da se spoji prva; zakašnjela tada pre svog prvog spajanja dobija sledeću slobodnu verziju. Verzija niža od već primenjene ruši start nad postojećom bazom (`Detected resolved migration not applied to database`), a testovi to ne vide jer uvek kreću od prazne baze.
 - Primenjena migracija se ne menja. Ispravka ide kao nova migracija.
 
 ### Provera pred spajanje migracije
@@ -80,14 +82,23 @@ Pri spajanju se proveravaju prazna baza i nadogradnja sa prethodnog stanja na `d
 
 ## Ako nešto ne radi
 
-- **Port 5432 je zauzet** (npr. lokalno instaliran PostgreSQL): u `.env` postavi `POSTGRES_PORT=5433`.
+- **Port 5432 je zauzet** (npr. lokalno instaliran PostgreSQL): u `.env` postavi `POSTGRES_PORT=5433`. Kad Docker radi u WSL-u, zauzet port se ne javlja kao greška: aplikacija stigne do lokalnog PostgreSQL-a i javi `password authentication failed for user "platforma"` ili da korisnik `platforma` ne postoji.
 - **Port 8080 je zauzet:** `./gradlew bootRun --args='--server.port=8081'`.
 - **Spring ne može da pokrene `docker`** (`Cannot run program "docker"`, npr. kad Docker radi samo u WSL-u, bez Docker Desktop-a): podigni bazu ručno i isključi automatsko pokretanje. Port i lozinka su iz `.env`.
 
   ```sh
   docker compose up -d
-  ./gradlew bootRun --args='--spring.docker.compose.enabled=false --spring.datasource.url=jdbc:postgresql://localhost:<POSTGRES_PORT iz .env>/platforma --spring.datasource.username=platforma --spring.datasource.password=<POSTGRES_PASSWORD iz .env>'
+  SPRING_DATASOURCE_PASSWORD='<POSTGRES_PASSWORD iz .env>' ./gradlew bootRun --args='--spring.docker.compose.enabled=false --spring.datasource.url=jdbc:postgresql://localhost:<POSTGRES_PORT iz .env>/platforma --spring.datasource.username=platforma'
   ```
+
+  U Windows PowerShell-u:
+
+  ```powershell
+  docker compose up -d
+  $env:SPRING_DATASOURCE_PASSWORD='<POSTGRES_PASSWORD iz .env>'; .\gradlew.bat bootRun --args='--spring.docker.compose.enabled=false --spring.datasource.url=jdbc:postgresql://localhost:<POSTGRES_PORT iz .env>/platforma --spring.datasource.username=platforma'
+  ```
+
+  Lozinka ide kroz promenljivu, da ne bi morala da se piše pod navodnicima unutar `--args`.
 - **Testcontainers ne nalazi Docker:** Docker mora biti dostupan Javi. Docker Desktop radi bez podešavanja; za druge postavke vidi [podržana Docker okruženja](https://java.testcontainers.org/supported_docker_environment/).
 
 ## Isprobane verzije (T01)
@@ -102,4 +113,11 @@ Pri spajanju se proveravaju prazna baza i nadogradnja sa prethodnog stanja na `d
 | PostgreSQL | 18.7 (`postgres:18`) |
 | Flyway | 12.4.0 |
 | Testcontainers | 2.0.5 |
-| Docker Engine | 29.9.3 |
+| Docker Engine | 29.9.3 (u WSL-u, linux/arm64) |
+| Docker Compose | v5.7.2 |
+| JDK za pokretanje Gradle-a | 21.0.12 |
+| Operativni sistem | Windows 11 Pro, ARM64 |
+
+Gde je šta isprobano:
+- testovi (`./gradlew test`) i zamenski put iz „Ako nešto ne radi”: Windows 11 ARM64, Docker Engine u WSL-u;
+- `./gradlew bootRun` sa automatskim pokretanjem baze: Windows 11 ARM64 sa Docker CLI-jem za Windows i Linux arm64 (kontejner `eclipse-temurin:25-jdk`), oba u nezavisnom pregledu.

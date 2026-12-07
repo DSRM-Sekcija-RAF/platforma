@@ -1,0 +1,10 @@
+/* Podrazumevane vrednosti ELEMENATA na nivou dokumenta — bez ijedne klase, pa
+   odluka 60 (CSS Modules za stilove komponenti) ostaje netaknuta. Ovde ide samo
+   ono što React ne renderuje (<html>/<body> nisu u njegovom stablu), a što je
+   potrebno da početni ekran leži dobro u obema temama. */
+
+/* Pregledač podrazumevano daje <body>-u margin od 8px, pa bi oko ekrana
+   (min-height: 100vh) ostala svetla ivica i stranica bila veća od pregledača. */
+body {
+  margin: 0;
+}

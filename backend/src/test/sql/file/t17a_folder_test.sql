@@ -3,7 +3,8 @@
 --
 -- Test proverava da baza sama (ograničenjima, bez aplikacije) garantuje:
 --   * u istom roditelju (i na vrhu) nema dva foldera istog imena;
---   * roditelj foldera pripada istoj zajednici kao i folder.
+--   * roditelj foldera pripada istoj zajednici kao i folder;
+--   * svaki folder ima zajednicu (guild_id NOT NULL), inače bi se FK preskočio.
 --
 -- Svaki scenario koristi sopstvene, nasumične guild_id vrednosti, pa
 -- scenariji ne utiču jedni na druge. Ishod svakog scenarija upisuje se u

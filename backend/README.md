@@ -2,8 +2,104 @@
 
 Platforma je modularni monolit u Kotlinu sa PostgreSQL-om. Polazni stek i ugovori su u [arhitekturi MVP-a](../docs/MVP_arhitektura.md). Šest studenata bira samostalne kartice iz [nedeljnog rasporeda](../docs/roadmap-mvp.md). Kolega koji radi na S3 nastavlja od T05a, ostali od kartica za osnovu i odgovarajuće module.
 
-Proverene zajedničke komande za start, migracije i testiranje stižu uz T01. Uz svaku raniju samostalnu proveru navedite komandu kojom se može ponoviti.
-
 Dok test ima samostalnu komandu, u ovaj README pri njegovom spajanju dodaj tu komandu (ili link do uputstva uz test). Kada ga preuzme zajednička komanda, ažuriraj unos.
 
 Okruženje za prvi tiket i nastavak posle spajanja opisani su u [smernicama za lokalni rad](../docs/lokalni-pocetak.md).
+
+## Potrebni alati
+
+- **JDK 17 ili noviji** za pokretanje Gradle-a. Projekat se prevodi za **Javu 25**; ako JDK 25 nije instaliran, Gradle ga preuzima sam (toolchain).
+- **Docker** sa Compose v2, upaljen dok radiš: testovi i lokalna baza rade u kontejnerima.
+- Gradle se ne instalira: koristi se wrapper (`./gradlew`, na Windowsu u PowerShell-u `.\gradlew.bat`).
+
+## Prvi put
+
+Sve komande se kucaju iz foldera `backend/`.
+
+```sh
+cp .env.example .env
+```
+
+`.env` drži lozinku lokalne baze i ne ulazi u repo.
+
+## Testovi
+
+```sh
+./gradlew test
+```
+
+Testovi sami podižu praznu bazu `postgres:18` kroz Testcontainers i posle je brišu. Ne treba ručno pokretati bazu, ali Docker mora da radi.
+
+Pojedinačan test: `./gradlew test --tests 'rs.raf.dsrm.PokretanjeNaPraznojBaziTest'`.
+
+Gradle preskače testove (`Task :test UP-TO-DATE`) ako se ništa nije promenilo od poslednjeg prolaza. Za [završnu proveru pred spajanje](../CONTRIBUTING.md#završna-provera-pre-spajanja) ih zato pokreni ponovo: `./gradlew test --rerun`.
+
+## Pokretanje aplikacije
+
+```sh
+./gradlew bootRun
+```
+
+Spring Boot sam pokreće bazu iz `compose.yaml` (PostgreSQL 18), povezuje se na nju i pri startu primenjuje migracije. Provera zdravlja:
+
+```sh
+curl http://localhost:8080/actuator/health
+```
+
+Kad baza radi, odgovor je `200` sa `"status":"UP"` i `"db":{"status":"UP"}`. Kad baza ne radi, odgovor je `503` sa `"status":"DOWN"` i `"db":{"status":"DOWN"}`. Taj odgovor stiže tek posle oko 30 s, koliko aplikacija čeka na vezu sa bazom (podrazumevani `connection-timeout` za Hikari).
+
+Bazu možeš voditi i ručno: `docker compose up -d`, `docker compose stop`, `docker compose down`. Podaci ostaju u volumenu `pgdata`; briše ih tek `docker compose down -v`. Baza je dostupna samo sa tvog računara (`127.0.0.1`).
+
+## Migracije
+
+Flyway primenjuje migracije automatski pri svakom startu aplikacije i u testovima; posebna komanda ne postoji.
+
+- Mesto: `src/main/resources/db/migration/<šema>/V<broj>__<opis>.sql` (§4.4).
+- `V1` pravi prazne šeme `auth`, `users`, `guild`, `message`, `file` i `platform` (T01). Tvoja migracija ne pravi šemu.
+- Broj verzije je zajednički za ceo backend: dva fajla ne smeju imati isti broj, ni u različitim folderima (aplikacija tada ne startuje: `Found more than one migration with version …`). Ako tiket ima migracije za dve šeme, drugi fajl dobija podverziju, npr. `auth/V2__…sql` i `users/V2_1__…sql` (verzija 2.1).
+- Prve SQL kartice imaju rezervisane različite verzije: `V2` T06a, `V3` T12a, `V4` T17a. Spajaju se rastućim redom ([raspored](../docs/roadmap-mvp.md), „Dogovor na početku prve sesije”). Ako ranija migracija kasni, kasnija može da se spoji prva; zakašnjela tada pre svog prvog spajanja dobija sledeću slobodnu verziju. Verzija niža od već primenjene ruši start nad postojećom bazom (`Detected resolved migration not applied to database`), a testovi to ne vide jer uvek kreću od prazne baze.
+- Primenjena migracija se ne menja. Ispravka ide kao nova migracija.
+
+### Provera pred spajanje migracije
+
+Pri spajanju se proveravaju prazna baza i nadogradnja sa prethodnog stanja na `dev` ([raspored](../docs/roadmap-mvp.md), „Dogovor na početku prve sesije”; [lokalni početak](../docs/lokalni-pocetak.md) §2).
+
+1. **Prazna baza:** `./gradlew test --rerun`. Test `PokretanjeNaPraznojBaziTest` primenjuje sve migracije na praznu bazu.
+2. **Nadogradnja:** lokalna baza se prvo dovede na stanje sa `dev`, pa se pokrene tvoja grana (posle `git merge origin/dev`).
+
+   ```sh
+   git fetch origin
+   git switch --detach origin/dev
+   docker compose down -v      # briše lokalnu bazu, da krene od stanja na dev
+   ./gradlew bootRun           # kad se u logu pojavi "Started", zaustavi sa Ctrl+C
+   git switch <tvoja-grana>
+   ./gradlew bootRun
+   ```
+
+   U logu drugog starta treba da piše `Migrating schema "public" to version "<tvoja verzija> - …"` i `Successfully applied`, a `curl http://localhost:8080/actuator/health` vraća `200`. Ako koristiš zamenski put iz „Ako nešto ne radi”, oba starta pokreni tom komandom.
+
+## Ako nešto ne radi
+
+- **Port 5432 je zauzet** (npr. lokalno instaliran PostgreSQL): u `.env` postavi `POSTGRES_PORT=5433`.
+- **Port 8080 je zauzet:** `./gradlew bootRun --args='--server.port=8081'`.
+- **Spring ne može da pokrene `docker`** (`Cannot run program "docker"`, npr. kad Docker radi samo u WSL-u, bez Docker Desktop-a): podigni bazu ručno i isključi automatsko pokretanje. Port i lozinka su iz `.env`.
+
+  ```sh
+  docker compose up -d
+  ./gradlew bootRun --args='--spring.docker.compose.enabled=false --spring.datasource.url=jdbc:postgresql://localhost:<POSTGRES_PORT iz .env>/platforma --spring.datasource.username=platforma --spring.datasource.password=<POSTGRES_PASSWORD iz .env>'
+  ```
+- **Testcontainers ne nalazi Docker:** Docker mora biti dostupan Javi. Docker Desktop radi bez podešavanja; za druge postavke vidi [podržana Docker okruženja](https://java.testcontainers.org/supported_docker_environment/).
+
+## Isprobane verzije (T01)
+
+| Alat | Verzija |
+|---|---|
+| Spring Boot | 4.1.3 |
+| Spring Modulith | 2.1.1 |
+| Kotlin | 2.3.21 |
+| Gradle (wrapper) | 9.9.3 |
+| JDK | 25.0.3; 25.0.5.1 (Azul Zulu, preuzeo Gradle) |
+| PostgreSQL | 18.7 (`postgres:18`) |
+| Flyway | 12.4.0 |
+| Testcontainers | 2.0.5 |
+| Docker Engine | 29.9.3 |

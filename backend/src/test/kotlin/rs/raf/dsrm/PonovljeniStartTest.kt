@@ -56,19 +56,12 @@ class PonovljeniStartTest {
     }
   }
 
-  // Argumenti komandne linije imaju prednost nad promenljivama okruženja (npr. SPRING_DATASOURCE_URL,
-  // SPRING_FLYWAY_URL), pa i aplikacija i Flyway sigurno koriste kontejner ovog testa.
+  // Veza ka kontejneru ovog testa ide kroz TestcontainersConfiguration.vezaKa,
+  // pa je podešavanja iz okruženja ne mogu preusmeriti na drugu bazu.
   private fun pokreni(postgres: PostgreSQLContainer): ConfigurableApplicationContext =
     SpringApplicationBuilder(PlatformaApplication::class.java)
-      .run(
-        "--spring.datasource.url=${postgres.jdbcUrl}",
-        "--spring.datasource.username=${postgres.username}",
-        "--spring.datasource.password=${postgres.password}",
-        "--spring.flyway.url=${postgres.jdbcUrl}",
-        "--spring.flyway.user=${postgres.username}",
-        "--spring.flyway.password=${postgres.password}",
-        "--server.port=0",
-      )
+      .initializers(TestcontainersConfiguration.vezaKa(postgres))
+      .run("--server.port=0")
 
   private companion object {
     const val PROBNA_VREDNOST = "upisano pre ponovnog starta"

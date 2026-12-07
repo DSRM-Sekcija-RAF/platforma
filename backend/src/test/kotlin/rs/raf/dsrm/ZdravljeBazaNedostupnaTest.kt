@@ -24,16 +24,11 @@ class ZdravljeBazaNedostupnaTest {
     val postgres = PostgreSQLContainer(DockerImageName.parse(TestcontainersConfiguration.POSTGRES_IMAGE))
     postgres.start()
 
-    // Argumenti komandne linije imaju prednost nad promenljivama okruženja (npr. SPRING_DATASOURCE_URL,
-    // SPRING_FLYWAY_URL), pa i aplikacija i Flyway sigurno koriste kontejner koji test gasi.
+    // Veza ka kontejneru koji test gasi ide kroz TestcontainersConfiguration.vezaKa,
+    // pa je podešavanja iz okruženja ne mogu preusmeriti na drugu bazu.
     SpringApplicationBuilder(PlatformaApplication::class.java)
+      .initializers(TestcontainersConfiguration.vezaKa(postgres))
       .run(
-        "--spring.datasource.url=${postgres.jdbcUrl}",
-        "--spring.datasource.username=${postgres.username}",
-        "--spring.datasource.password=${postgres.password}",
-        "--spring.flyway.url=${postgres.jdbcUrl}",
-        "--spring.flyway.user=${postgres.username}",
-        "--spring.flyway.password=${postgres.password}",
         "--server.port=0",
         // Samo za test: bez ovoga provera baze čeka podrazumevanih 30 s na konekciju.
         "--spring.datasource.hikari.connection-timeout=2000",

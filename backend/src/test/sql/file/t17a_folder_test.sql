@@ -141,5 +141,7 @@ BEGIN
   IF failed > 0 THEN
     RAISE EXCEPTION 'T17a: palo % od 5 scenarija', failed;
   END IF;
-  RAISE NOTICE 'T17a: svih 5 scenarija prošlo';
 END $$;
+
+-- Do ove linije se stiže samo ako gornji blok nije prijavio grešku (ON_ERROR_STOP).
+\echo 'T17a: svih 5 scenarija prošlo'

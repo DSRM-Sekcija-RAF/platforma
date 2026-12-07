@@ -1,0 +1,30 @@
+/* Odluka 60 (docs/odluke.md): stilovanje klijenta — CSS Modules uz minimalnu
+   neutralnu paletu; tema se vizuelno primenjuje preko atributa `data-theme`
+   na korenom elementu dokumenta <html> (issue #16, §3.1). Paleta je namerno
+   neutralna dok tim ne usvoji dizajn prvog pravog ekrana. */
+
+/* data-theme je na <html>, izvan domašaja CSS modula, pa se atribut spominje
+   kroz :global(); lokalne klase (.ekran) ostaju obimovane. color-scheme govori
+   pregledaču da scrollbar i native kontrole prate temu. */
+:global([data-theme='light']) {
+  color-scheme: light;
+}
+
+:global([data-theme='dark']) {
+  color-scheme: dark;
+}
+
+.ekran {
+  min-height: 100vh;
+  padding: 2rem;
+  /* border-box: padding mora biti UNUTAR 100vh visine, inače stranica uvek
+     skroluje ~64px i tamna tema ne prekriva ceo pregledač. */
+  box-sizing: border-box;
+  background-color: #ffffff;
+  color: #1a1a1a;
+}
+
+:global([data-theme='dark']) .ekran {
+  background-color: #1a1a1a;
+  color: #f5f5f5;
+}

@@ -1,0 +1,36 @@
+-- T06a test: one account can have multiple independent device sessions.
+-- Apply the T06a migration first. Uses transaction rollback; no fixtures persist.
+-- Run: psql -X -v ON_ERROR_STOP=1 -d <test_database> -f backend/test/sql/t06a_multiple_sessions.sql
+
+\set ON_ERROR_STOP on
+BEGIN;
+DO $test$
+DECLARE
+    test_account_id uuid := gen_random_uuid();
+    first_session_id uuid := gen_random_uuid();
+    second_session_id uuid := gen_random_uuid();
+    session_count integer;
+BEGIN
+    IF to_regclass('auth.account') IS NULL OR to_regclass('auth.session') IS NULL THEN
+        RAISE EXCEPTION 'Missing auth.account or auth.session; apply the T06a migration first';
+    END IF;
+
+    INSERT INTO auth.account (id, email, password_hash, status, created_at)
+    VALUES (test_account_id, 'T06a-multisession@example.invalid', 'test-hash', 'active', now());
+
+    INSERT INTO auth.session (id, account_id, refresh_token_hash, expires_at, created_at)
+    VALUES
+        (first_session_id, test_account_id, decode(repeat('a', 64), 'hex'), now() + interval '7 days', now()),
+        (second_session_id, test_account_id, decode(repeat('b', 64), 'hex'), now() + interval '7 days', now());
+
+    SELECT count(*) INTO session_count
+      FROM auth.session s
+     WHERE s.account_id = test_account_id;
+
+    IF first_session_id = second_session_id OR session_count <> 2 THEN
+        RAISE EXCEPTION 'one account did not retain two separate device sessions';
+    END IF;
+    RAISE NOTICE 'PASS: one account can have multiple independent sessions';
+END;
+$test$;
+ROLLBACK;

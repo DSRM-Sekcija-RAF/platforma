@@ -6,7 +6,7 @@ PostgreSQL-om 18. Pravila su iz [arhitekture, §6.7 i §6.13](../../../../../doc
 
 | Fajl | Namena |
 |---|---|
-| `t17a_folder_test.sql` | pet scenarija; svaki proverava ishod i, za odbijen upis, tačno ograničenje koje ga odbija |
+| `t17a_folder_test.sql` | šest scenarija; svaki proverava ishod i, za odbijen upis, tačno ograničenje koje ga odbija |
 | `run-t17a.sh` | pravi praznu bazu `t17a_test`, šemu `file`, primenjuje migraciju i pokreće test |
 
 ## Pokretanje
@@ -16,7 +16,7 @@ docker run --name dsrm-t17a -e POSTGRES_PASSWORD=lokalni-test -p 5433:5432 -d po
 bash backend/src/test/sql/file/run-t17a.sh
 ```
 
-Izlazni kod `0` znači da je svih pet scenarija prošlo. Za drugi kontejner:
+Izlazni kod `0` znači da je svih šest scenarija prošlo. Za drugi kontejner:
 `CONTAINER=ime bash backend/src/test/sql/file/run-t17a.sh`.
 
 ## Scenariji
@@ -83,17 +83,33 @@ Zajednica A (g)
 Isto ime je dozvoljeno pod različitim roditeljima. Scenario štiti od
 prestrogog ograničenja, npr. `UNIQUE (guild_id, name)`.
 
+### 6. Folder bez zajednice → odbijeno
+
+```text
+Zajednica A (g)               (bez zajednice, guild_id = NULL)
+└── Sesije    ✓
+      ▲
+      └────── parent ──────── Bez zajednice   ✗  (not_null_violation, guild_id)
+```
+
+PostgreSQL ne proverava složeni FK ako je neka njegova kolona prazna. Bez
+`NOT NULL` na `guild_id` ovaj upis bi zaobišao `folder_parent_fk` i folder
+bi mogao imati roditelja iz bilo koje zajednice (§6.13). Scenario čuva
+`NOT NULL` od slučajnog uklanjanja.
+
 ## Koje pravilo štiti koji scenario
 
 | Pravilo u migraciji | Odbija | Mora da pusti |
 |---|---|---|
 | `UNIQUE NULLS NOT DISTINCT (guild_id, parent_id, name)` — `folder_name_uq` | 2 | 1, 5 |
 | `FK (guild_id, parent_id) → folder (guild_id, id)` — `folder_parent_fk`, uz `UNIQUE (guild_id, id)` | 4 | 3 |
+| `guild_id NOT NULL` (bez njega se FK iznad preskače) | 6 | 1, 3, 5 |
 
 Prihvaćeni scenariji (1, 3, 5) dokazuju da pravila nisu prestroga, a odbijeni
-(2, 4) da nisu preslaba.
+(2, 4, 6) da nisu preslaba.
 
 ## Van obima T17a
 
 Provera ciklusa (folder kao sopstveni potomak), API, dozvole i brisanje
-foldera pripadaju T17. Resursi u folderima pripadaju T22.
+foldera pripadaju T17. Tabelu `folder_item` (materijal u folderu) dodaje
+T19a, a korisničku radnju dodavanja u folder T22.

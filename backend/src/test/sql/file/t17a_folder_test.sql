@@ -124,6 +124,33 @@ EXCEPTION WHEN OTHERS THEN
     format('neočekivana greška %s: %s', SQLSTATE, SQLERRM));
 END $$;
 
+-- Scenario 6: folder bez zajednice (guild_id = NULL) -> odbijeno na NOT NULL.
+-- Bez NOT NULL bi složeni FK bio zaobiđen: PostgreSQL ne proverava FK u kome
+-- je neka kolona prazna, pa bi folder mogao imati roditelja iz bilo koje
+-- zajednice (§6.13).
+DO $$
+DECLARE
+  g uuid := gen_random_uuid();
+  parent uuid := gen_random_uuid();
+  col text;
+BEGIN
+  INSERT INTO file.folder (id, guild_id, parent_id, name, created_by)
+  VALUES (parent, g, NULL, 'Sesije', gen_random_uuid());
+  BEGIN
+    INSERT INTO file.folder (id, guild_id, parent_id, name, created_by)
+    VALUES (gen_random_uuid(), NULL, parent, 'Bez zajednice', gen_random_uuid());
+    INSERT INTO t17a_result VALUES (6, 'folder bez zajednice (guild_id NULL) -> odbijeno', false,
+      'folder bez zajednice je prihvaćen');
+  EXCEPTION WHEN not_null_violation THEN
+    GET STACKED DIAGNOSTICS col = COLUMN_NAME;
+    INSERT INTO t17a_result VALUES (6, 'folder bez zajednice (guild_id NULL) -> odbijeno', col = 'guild_id',
+      format('not_null_violation na koloni %s (očekivano guild_id)', col));
+  END;
+EXCEPTION WHEN OTHERS THEN
+  INSERT INTO t17a_result VALUES (6, 'folder bez zajednice (guild_id NULL) -> odbijeno', false,
+    format('neočekivana greška %s: %s', SQLSTATE, SQLERRM));
+END $$;
+
 -- Pregled i konačan ishod.
 \pset footer off
 SELECT nr AS "#", scenario, CASE WHEN passed THEN 'PROŠLO' ELSE 'PALO' END AS ishod, detail AS detalj
@@ -135,13 +162,13 @@ DECLARE
   total int;
 BEGIN
   SELECT count(*) FILTER (WHERE NOT passed), count(*) INTO failed, total FROM t17a_result;
-  IF total <> 5 THEN
-    RAISE EXCEPTION 'T17a: izvršeno % od 5 scenarija', total;
+  IF total <> 6 THEN
+    RAISE EXCEPTION 'T17a: izvršeno % od 6 scenarija', total;
   END IF;
   IF failed > 0 THEN
-    RAISE EXCEPTION 'T17a: palo % od 5 scenarija', failed;
+    RAISE EXCEPTION 'T17a: palo % od 6 scenarija', failed;
   END IF;
 END $$;
 
 -- Do ove linije se stiže samo ako gornji blok nije prijavio grešku (ON_ERROR_STOP).
-\echo 'T17a: svih 5 scenarija prošlo'
+\echo 'T17a: svih 6 scenarija prošlo'

@@ -6,13 +6,18 @@
 BEGIN;
 DO $test$
 DECLARE
-    test_account_id uuid := gen_random_uuid();
-    first_session_id uuid := gen_random_uuid();
-    second_session_id uuid := gen_random_uuid();
+    test_account_id uuid := '018f0000-0000-7000-8000-000000000611';
+    first_session_id uuid := '018f0000-0000-7000-8000-000000000621';
+    second_session_id uuid := '018f0000-0000-7000-8000-000000000622';
     session_count integer;
 BEGIN
     IF to_regclass('auth.account') IS NULL OR to_regclass('auth.session') IS NULL THEN
         RAISE EXCEPTION 'Missing auth.account or auth.session; apply the T06a migration first';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM auth.account WHERE id = test_account_id OR lower(email) = 't06a-multisession@example.invalid')
+       OR EXISTS (SELECT 1 FROM auth.session WHERE id IN (first_session_id, second_session_id)) THEN
+        RAISE EXCEPTION 'T06a fixture ID or email is already in use; use a clean test database';
     END IF;
 
     INSERT INTO auth.account (id, email, password_hash, status, created_at)

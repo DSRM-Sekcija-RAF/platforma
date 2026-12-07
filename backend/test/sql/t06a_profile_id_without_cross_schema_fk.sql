@@ -6,11 +6,16 @@
 BEGIN;
 DO $test$
 DECLARE
-    test_account_id uuid := gen_random_uuid();
+    test_account_id uuid := '018f0000-0000-7000-8000-000000000641';
     cross_schema_fk_count integer;
 BEGIN
     IF to_regclass('auth.account') IS NULL OR to_regclass('users.profile') IS NULL THEN
         RAISE EXCEPTION 'Missing auth.account or users.profile; apply the T06a migration first';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM auth.account WHERE id = test_account_id OR lower(email) = 't06a-profile@example.invalid')
+       OR EXISTS (SELECT 1 FROM users.profile WHERE user_id = test_account_id) THEN
+        RAISE EXCEPTION 'T06a fixture ID or email is already in use; use a clean test database';
     END IF;
 
     INSERT INTO auth.account (id, email, password_hash, status, created_at)

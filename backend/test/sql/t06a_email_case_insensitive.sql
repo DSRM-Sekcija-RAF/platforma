@@ -6,24 +6,31 @@
 BEGIN;
 DO $test$
 DECLARE
-    first_account_id uuid := gen_random_uuid();
-    duplicate_rejected boolean := false;
+    first_account_id uuid := '018f0000-0000-7000-8000-000000000601';
+    duplicate_account_id uuid := '018f0000-0000-7000-8000-000000000602';
+    duplicate_insert_count integer;
 BEGIN
     IF to_regclass('auth.account') IS NULL THEN
         RAISE EXCEPTION 'Missing auth.account; apply the T06a migration first';
     END IF;
 
+    IF EXISTS (SELECT 1 FROM auth.account WHERE id IN (first_account_id, duplicate_account_id))
+       OR EXISTS (
+            SELECT 1 FROM auth.account
+             WHERE lower(email) IN ('t06a-email@example.invalid', 't06a-email@example.invalid')
+       ) THEN
+        RAISE EXCEPTION 'T06a fixture account ID or email is already in use; use a clean test database';
+    END IF;
+
     INSERT INTO auth.account (id, email, password_hash, status, created_at)
     VALUES (first_account_id, 'T06a-Email@example.invalid', 'test-hash', 'active', now());
 
-    BEGIN
-        INSERT INTO auth.account (id, email, password_hash, status, created_at)
-        VALUES (gen_random_uuid(), 't06a-email@EXAMPLE.invalid', 'test-hash', 'active', now());
-    EXCEPTION WHEN unique_violation THEN
-        duplicate_rejected := true;
-    END;
+    INSERT INTO auth.account (id, email, password_hash, status, created_at)
+    VALUES (duplicate_account_id, 't06a-email@EXAMPLE.invalid', 'test-hash', 'active', now())
+    ON CONFLICT (lower(email)) DO NOTHING;
+    GET DIAGNOSTICS duplicate_insert_count = ROW_COUNT;
 
-    IF NOT duplicate_rejected THEN
+    IF duplicate_insert_count <> 0 THEN
         RAISE EXCEPTION 'case-insensitive duplicate email was accepted';
     END IF;
     RAISE NOTICE 'PASS: case-insensitive email uniqueness';

@@ -10,10 +10,10 @@ Platforma je modularni monolit u Kotlinu sa PostgreSQL-om. Polazni stek i ugovor
   db="t06a_test_${BASHPID}_${RANDOM}"
   pg() { command psql -X -h 127.0.0.1 -p 55439 -U postgres -v ON_ERROR_STOP=1 "$@"; }
   tests=(
-    backend/test/sql/t06a_email_case_insensitive.sql
-    backend/test/sql/t06a_multiple_sessions.sql
-    backend/test/sql/t06a_unique_refresh_token_hash.sql
-    backend/test/sql/t06a_profile_id_without_cross_schema_fk.sql
+    backend/src/test/sql/t06a/t06a_email_case_insensitive.sql
+    backend/src/test/sql/t06a/t06a_multiple_sessions.sql
+    backend/src/test/sql/t06a/t06a_unique_refresh_token_hash.sql
+    backend/src/test/sql/t06a/t06a_profile_id_without_cross_schema_fk.sql
   )
 
   pg -d postgres -Atc 'SHOW server_version;'
@@ -42,7 +42,7 @@ Platforma je modularni monolit u Kotlinu sa PostgreSQL-om. Polazni stek i ugovor
 )
 ```
 
-Pre migracija sva četiri testa očekivano padaju jer šeme nemaju tabele; posle migracija sva četiri prolaze. Pogledaj [prvobitni zapis neuspeha](test/sql/t06a-baseline-failures.txt) i [izlaz ponovljene provere pre i posle migracija](test/sql/t06a-verification.txt).
+Pre migracija sva četiri testa očekivano padaju jer šeme nemaju tabele; posle migracija sva četiri prolaze. Pogledaj [prvobitni zapis neuspeha](src/test/sql/t06a/t06a-baseline-failures.txt) i [izlaz ponovljene provere pre i posle migracija](src/test/sql/t06a/t06a-verification.txt).
 
 
 Dok test ima samostalnu komandu, u ovaj README pri njegovom spajanju dodaj tu komandu (ili link do uputstva uz test). Kada ga preuzme zajednička komanda, ažuriraj unos.

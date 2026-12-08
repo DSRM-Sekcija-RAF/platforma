@@ -1,6 +1,6 @@
 -- T06a test: one account can have multiple independent device sessions.
 -- Apply the T06a migration first. Uses transaction rollback; no fixtures persist.
--- Run: psql -X -v ON_ERROR_STOP=1 -d <test_database> -f backend/test/sql/t06a_multiple_sessions.sql
+-- Run: psql -X -v ON_ERROR_STOP=1 -d <test_database> -f backend/src/test/sql/t06a/t06a_multiple_sessions.sql
 
 \set ON_ERROR_STOP on
 BEGIN;

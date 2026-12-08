@@ -1,6 +1,6 @@
 -- T06a test: account email uniqueness is case-insensitive.
 -- Apply the T06a migration first. Uses transaction rollback; no fixtures persist.
--- Run: psql -X -v ON_ERROR_STOP=1 -d <test_database> -f backend/test/sql/t06a_email_case_insensitive.sql
+-- Run: psql -X -v ON_ERROR_STOP=1 -d <test_database> -f backend/src/test/sql/t06a/t06a_email_case_insensitive.sql
 
 \set ON_ERROR_STOP on
 BEGIN;

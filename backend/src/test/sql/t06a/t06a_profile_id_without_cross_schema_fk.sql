@@ -1,6 +1,6 @@
 -- T06a test: profile uses the account ID and auth/users have no cross-schema FK.
 -- Apply the T06a migration first. Uses transaction rollback; no fixtures persist.
--- Run: psql -X -v ON_ERROR_STOP=1 -d <test_database> -f backend/test/sql/t06a_profile_id_without_cross_schema_fk.sql
+-- Run: psql -X -v ON_ERROR_STOP=1 -d <test_database> -f backend/src/test/sql/t06a/t06a_profile_id_without_cross_schema_fk.sql
 
 \set ON_ERROR_STOP on
 BEGIN;

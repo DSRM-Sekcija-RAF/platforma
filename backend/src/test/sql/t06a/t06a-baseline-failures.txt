@@ -1,0 +1,32 @@
+T06a SQL regression baseline — before migrations
+
+Environment: PostgreSQL 18.0 (psql), fresh database `t06a_test`, empty `auth` and `users` schemas.
+The four SQL tests were not modified. Each exited with status 3, as expected because the tables do not exist yet.
+
+Command used from the repository root:
+
+```sh
+for test in backend/src/test/sql/t06a/t06a_email_case_insensitive.sql backend/src/test/sql/t06a/t06a_multiple_sessions.sql backend/src/test/sql/t06a/t06a_unique_refresh_token_hash.sql backend/src/test/sql/t06a/t06a_profile_id_without_cross_schema_fk.sql; do
+  psql -X -h 127.0.0.1 -p 55439 -U postgres -d t06a_test -v ON_ERROR_STOP=1 -f "$test"
+done
+```
+
+Captured failures:
+
+```text
+backend/src/test/sql/t06a/t06a_email_case_insensitive.sql:38: ERROR:  Missing auth.account; apply the T06a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 8 at RAISE
+exit=3
+
+backend/src/test/sql/t06a/t06a_multiple_sessions.sql:40: ERROR:  Missing auth.account or auth.session; apply the T06a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 9 at RAISE
+exit=3
+
+backend/src/test/sql/t06a/t06a_unique_refresh_token_hash.sql:40: ERROR:  Missing auth.account or auth.session; apply the T06a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 10 at RAISE
+exit=3
+
+backend/src/test/sql/t06a/t06a_profile_id_without_cross_schema_fk.sql:50: ERROR:  Missing auth.account or users.profile; apply the T06a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 7 at RAISE
+exit=3
+```

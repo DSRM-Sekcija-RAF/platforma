@@ -11,8 +11,26 @@
 -- privremenu tabelu; na kraju se ispisuje pregled, a skript se završava
 -- greškom ako bilo koji scenario nije prošao.
 --
--- Pokretanje: backend/src/test/sql/file/run-t17a.sh
--- Skice stabla za svaki scenario: backend/src/test/sql/file/README.md
+-- Pokretanje iz korena repoa (potreban kontejner sa PostgreSQL-om 18):
+--   docker run --name dsrm-t17a -e POSTGRES_PASSWORD=lokalni-test -p 5433:5432 -d postgres:18
+--   bash backend/src/test/sql/file/run-t17a.sh
+-- Izlazni kod 0 znači da je svih šest scenarija prošlo.
+--
+-- Skice: svaka zajednica (guild) je poseban koren, folder „na vrhu” nema
+-- roditelja (parent_id = NULL). ✓ = baza prihvata upis, ✗ = odbija ga.
+--
+-- Koje pravilo iz V4__folder.sql štiti koji scenario:
+--   pravilo                                               odbija   mora da pusti
+--   folder_name_uq: UNIQUE NULLS NOT DISTINCT
+--                   (guild_id, parent_id, name)            2        1, 5
+--   folder_parent_fk: FK (guild_id, parent_id)
+--                     -> folder (guild_id, id)             4        3
+--   guild_id NOT NULL (bez njega se FK iznad preskače)     6        1, 3, 5
+-- Prihvaćeni scenariji dokazuju da pravila nisu prestroga, odbijeni da nisu
+-- preslaba.
+--
+-- Van obima T17a: provera ciklusa, API, dozvole i brisanje foldera (T17);
+-- tabela folder_item (T19a) i dodavanje materijala u folder (T22).
 
 \set ON_ERROR_STOP 1
 SET client_min_messages = warning;
@@ -25,6 +43,12 @@ CREATE TEMP TABLE t17a_result (
 );
 
 -- Scenario 1: isto ime na vrhu u dve RAZLIČITE zajednice -> prolazi.
+--
+--   Zajednica A (g1)              Zajednica B (g2)
+--   └── Predavanja    ✓           └── Predavanja    ✓
+--
+-- Ključevi (g1, NULL, Predavanja) i (g2, NULL, Predavanja) su različiti:
+-- svaka zajednica ima sopstveno stablo.
 DO $$
 DECLARE
   g1 uuid := gen_random_uuid();
@@ -41,6 +65,13 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- Scenario 2: isto ime na vrhu u ISTOJ zajednici -> odbijeno na folder_name_uq.
+--
+--   Zajednica A (g)
+--   ├── Predavanja    ✓   (prvi upis)
+--   └── Predavanja    ✗   (drugi upis -> unique_violation, folder_name_uq)
+--
+-- Oba ključa su (g, NULL, Predavanja). Običan UNIQUE smatra da je
+-- NULL ≠ NULL i pustio bi duplikat na vrhu; zato NULLS NOT DISTINCT.
 DO $$
 DECLARE
   g uuid := gen_random_uuid();
@@ -64,6 +95,12 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- Scenario 3: podfolder čiji je roditelj iz ISTE zajednice -> prolazi.
+--
+--   Zajednica A (g)
+--   └── Sesije            ✓
+--       └── Sesija 1      ✓   (parent = Sesije, ista zajednica)
+--
+-- Par (g, Sesije) postoji, jer Sesije pripada zajednici g.
 DO $$
 DECLARE
   g uuid := gen_random_uuid();
@@ -80,6 +117,15 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- Scenario 4: podfolder čiji je roditelj iz DRUGE zajednice -> odbijeno na folder_parent_fk.
+--
+--   Zajednica A (g1)              Zajednica B (g2)
+--   └── Sesije    ✓
+--         ▲
+--         └────── parent ──────── Uljez   ✗  (foreign_key_violation, folder_parent_fk)
+--
+-- Uljez je u g2, a roditelj bi mu bio folder iz g1. Par (g2, Sesije) ne
+-- postoji, pa baza odbija upis. Običan FK parent_id -> id proverio bi samo
+-- da Sesije postoji i pustio bi upis.
 DO $$
 DECLARE
   g1 uuid := gen_random_uuid();
@@ -105,6 +151,14 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- Scenario 5: isto ime u RAZLIČITIM roditeljima iste zajednice -> prolazi.
+--
+--   Zajednica A (g)
+--   ├── Sesija 1          ✓
+--   │   └── Slajdovi      ✓   ključ (g, Sesija 1, Slajdovi)
+--   └── Sesija 2          ✓
+--       └── Slajdovi      ✓   ključ (g, Sesija 2, Slajdovi)
+--
+-- Štiti od prestrogog ograničenja, npr. UNIQUE (guild_id, name).
 DO $$
 DECLARE
   g uuid := gen_random_uuid();
@@ -126,6 +180,12 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- Scenario 6: folder bez zajednice (guild_id = NULL) -> odbijeno na NOT NULL.
+--
+--   Zajednica A (g)               (bez zajednice, guild_id = NULL)
+--   └── Sesije    ✓
+--         ▲
+--         └────── parent ──────── Bez zajednice   ✗  (not_null_violation, guild_id)
+--
 -- Bez NOT NULL bi složeni FK bio zaobiđen: PostgreSQL ne proverava FK u kome
 -- je neka kolona prazna, pa bi folder mogao imati roditelja iz bilo koje
 -- zajednice (§6.13).

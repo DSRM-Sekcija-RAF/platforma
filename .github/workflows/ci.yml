@@ -129,7 +129,6 @@ jobs:
 
   gitleaks:
     name: gitleaks
-    if: false # privremeno, za dokaz da preskočen posao ruši proveru (T03, C2); uklanja se sledećim commit-om
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

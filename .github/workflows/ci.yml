@@ -6,7 +6,7 @@ on:
   pull_request:
     # PR prema dev i PR izdanja prema main (docs/nacin-rada.md). Provera radi nad predloženim
     # rezultatom spajanja sa ciljnom granom (refs/pull/<broj>/merge), koji actions/checkout preuzima.
-    branches: [dev, main]
+    branches: [dev, main, proba/t03-ci] # proba/t03-ci privremeno, za dokaz sa dva PR-a (T03, D1)
     types: [opened, synchronize, reopened]
 
 permissions:

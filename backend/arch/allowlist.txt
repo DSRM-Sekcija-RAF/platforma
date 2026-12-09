@@ -1,0 +1,17 @@
+# Izuzeci arhitektonskih provera (docs/MVP_arhitektura.md §10.1).
+#
+# Izuzetak je privremena prečica: ima razlog i datum isteka, da ne postane trajan.
+# Jedan izuzetak po redu, četiri polja odvojena sa |:
+#
+#   vrsta | šta | razlog | ističe (GGGG-MM-DD)
+#
+# Vrste:
+#   zavisnost  dozvoljava modulu poziv koji tabela §4.3 ne dozvoljava, npr.  file -> message
+#   fk         dozvoljava strani ključ između šema (§6.9), npr.  users.profile.profile_user_id_fkey
+#              (šema.tabela.ime_ograničenja, kako ga ispisuje provera)
+#
+# Primer:
+#   zavisnost | file -> message | privremeno, dok ne stigne događaj attachment.removed (#NN) | 2027-01-31
+#
+# Istekao izuzetak, red bez razloga ili sa pogrešnim datumom ruši proveru (./gradlew test).
+# Modulith verify (unutrašnji paketi, ciklusi) i gitleaks nemaju izuzetke u ovom fajlu.

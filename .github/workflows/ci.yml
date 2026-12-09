@@ -1,0 +1,196 @@
+# Automatske provere na PR-u (T03, issue #17).
+# Spisak poslova, šta svaki pokreće i lokalne komande: docs/automatske-provere.md
+name: CI
+
+on:
+  pull_request:
+    # PR prema dev i PR izdanja prema main (docs/nacin-rada.md). Provera radi nad predloženim
+    # rezultatom spajanja sa ciljnom granom (refs/pull/<broj>/merge), koji actions/checkout preuzima.
+    branches: [dev, main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+# Novi push u isti PR otkazuje staro izvršavanje (manje minuta na planu free).
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Spisak testova (./gradlew test --test-dry-run)
+        # Gradle pronalazi test klase bez izvršavanja; njihovi izveštaji su spisak obaveznih skupova.
+        working-directory: backend
+        run: |
+          ./gradlew test --test-dry-run
+          mv build/test-results/test build/otkriveni-testovi
+      - name: Testovi (./gradlew test)
+        working-directory: backend
+        run: ./gradlew test
+      - name: Testovi su zaista izvršeni
+        # Obavezan je svaki skup koji je Gradle pronašao, a arhitektonske provere i po imenu.
+        run: >-
+          node .github/scripts/proveri-junit.mjs backend/build/test-results/test
+          --otkriveni backend/build/otkriveni-testovi
+          rs.raf.dsrm.arhitektura.GraniceModulaTest
+          rs.raf.dsrm.arhitektura.DozvoljeneZavisnostiTest
+          rs.raf.dsrm.arhitektura.FkIzmedjuSemaTest
+          rs.raf.dsrm.arhitektura.PristupSemiTest
+          rs.raf.dsrm.arhitektura.IzuzeciTest
+      - name: Izveštaj testova
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-izvestaj-testova
+          path: backend/build/reports/tests/test
+          retention-days: 7
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Zavisnosti (npm ci)
+        run: npm ci
+      - name: Spisak testova (vitest list)
+        # Vitest pronalazi test fajlove bez izvršavanja; to je spisak obaveznih skupova.
+        run: npx vitest list --filesOnly --json=build/vitest-spisak.json
+      - name: Testovi (npm test)
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit=build/test-results/junit.xml
+      - name: Testovi su zaista izvršeni
+        # Obavezan je svaki test fajl koji je Vitest pronašao.
+        run: node ../.github/scripts/proveri-junit.mjs build/test-results --vitest-spisak build/vitest-spisak.json
+      - name: Provera tipova i build (npm run build)
+        run: npm run build
+
+  sql-t06a:
+    name: sql-t06a
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verzija psql-a
+        run: psql --version
+      - name: T06a SQL testovi (backend/src/test/sql/t06a/t06a.sh)
+        run: bash backend/src/test/sql/t06a/t06a.sh
+
+  sql-t17a:
+    name: sql-t17a
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # Skript T17a šalje SQL kroz docker exec u kontejner dsrm-t17a, kao u njegovom uputstvu
+      # (komentar u backend/src/test/sql/file/run-t17a.sh).
+      - name: PostgreSQL 18 u kontejneru dsrm-t17a
+        run: |
+          docker run --name dsrm-t17a -e POSTGRES_PASSWORD=lokalni-test -d postgres:18
+          # Privremeni server pri inicijalizaciji sluša samo na unix socket-u; spremna baza sluša i na TCP-u.
+          for _ in $(seq 1 30); do
+            docker exec dsrm-t17a pg_isready -q -h 127.0.0.1 -U postgres && exit 0
+            sleep 2
+          done
+          docker logs dsrm-t17a
+          exit 1
+      - name: T17a SQL testovi (backend/src/test/sql/file/run-t17a.sh)
+        run: bash backend/src/test/sql/file/run-t17a.sh
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tajne u istoriji rezultata spajanja (gitleaks)
+        # Konfiguracija u repou (.gitleaks.toml, .gitleaksignore) bi iz samog PR-a mogla da utiša nalaz, pa ruši proveru.
+        # --remerge-diff: vidi se i ono što je upisano pri razrešavanju konflikta (diff merge commit-a).
+        run: |
+          for fajl in .gitleaks.toml .gitleaksignore; do
+            if [ -e "$fajl" ]; then
+              echo "::error file=$fajl::$fajl menja pravila gitleaks-a iz PR-a; izuzetak dogovori sa nosiocem CI-ja"
+              exit 1
+            fi
+          done
+          docker run --rm -v "$PWD:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --redact -v --log-opts="--remerge-diff --full-history HEAD" /repo
+
+  zavrsna-provera:
+    name: zavrsna-provera
+    # Izvršava se i kad neki posao padne ili bude preskočen, da bi to prijavila kao pad.
+    if: always()
+    needs: [backend, frontend, sql-t06a, sql-t17a, gitleaks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: read samo za čitanje spiska poslova ovog izvršavanja (korak ispod).
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Šta je provereno
+        env:
+          CILJNA_GRANA: ${{ github.base_ref }}
+          OSNOVNI_SHA: ${{ github.event.pull_request.base.sha }}
+          GRANA_PR: ${{ github.head_ref }}
+          SHA_PR: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git log -1 --format='Rezultat spajanja: %H%nRoditelji (ciljna grana, grana PR-a): %P'
+          echo "Ciljna grana: $CILJNA_GRANA, osnovni SHA iz događaja: $OSNOVNI_SHA"
+          echo "Grana PR-a: $GRANA_PR, SHA: $SHA_PR"
+      # Skripte čitaju workflow YAML parserom (paket yaml, tačna verzija u .github/scripts/package-lock.json).
+      - name: Zavisnosti pomoćnih skripti (npm ci)
+        working-directory: .github/scripts
+        run: npm ci
+      - name: Testovi pomoćnih skripti
+        run: node --test .github/scripts/provere.test.mjs
+      - name: Svi očekivani poslovi su izvršeni i uspešni
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          # Isti spisak kao u needs iznad i u docs/automatske-provere.md (proverava ga provere.test.mjs).
+          OCEKIVANI: backend frontend sql-t06a sql-t17a gitleaks
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          POKUSAJ: ${{ github.run_attempt }}
+        # Stvarni poslovi ovog izvršavanja: posao koji nije u needs ne može da se sakrije od završne provere.
+        run: |
+          POSLOVI_IZVRSAVANJA="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$POKUSAJ/jobs" --jq '.jobs[].name')"
+          export POSLOVI_IZVRSAVANJA
+          node .github/scripts/zavrsna-provera.mjs

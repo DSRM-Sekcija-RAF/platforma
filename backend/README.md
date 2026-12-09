@@ -2,47 +2,33 @@
 
 Platforma je modularni monolit u Kotlinu sa PostgreSQL-om. Polazni stek i ugovori su u [arhitekturi MVP-a](../docs/MVP_arhitektura.md). Šest studenata bira samostalne kartice iz [nedeljnog rasporeda](../docs/roadmap-mvp.md). Kolega koji radi na S3 nastavlja od T05a, ostali od kartica za osnovu i odgovarajuće module.
 
-**T06a SQL regresioni testovi** — pokreni iz korena repozitorijuma u Bash-u, uz lokalni PostgreSQL 15+ (provereno na 18.0) i `psql` (komandni klijent za PostgreSQL). Primer koristi port `55439` i pravi privremenu bazu.
+**T06a SQL regresioni testovi** — pokreni iz korena repozitorijuma u Bash-u, uz lokalni PostgreSQL 15+ (provereno na 18.0) i `psql` (komandni klijent za PostgreSQL). Skript koristi port `55439` i pravi privremenu bazu.
 
 ```bash
-(
-  set -e
-  db="t06a_test_${BASHPID}_${RANDOM}"
-  pg() { command psql -X -h 127.0.0.1 -p 55439 -U postgres -v ON_ERROR_STOP=1 "$@"; }
-  tests=(
-    backend/test/sql/t06a_email_case_insensitive.sql
-    backend/test/sql/t06a_multiple_sessions.sql
-    backend/test/sql/t06a_unique_refresh_token_hash.sql
-    backend/test/sql/t06a_profile_id_without_cross_schema_fk.sql
-  )
-
-  pg -d postgres -Atc 'SHOW server_version;'
-  pg -d postgres -c "CREATE DATABASE $db;"
-  trap 'pg -d postgres -c "DROP DATABASE $db;"' EXIT
-  pg -d "$db" -c 'CREATE SCHEMA auth;' -c 'CREATE SCHEMA users;'
-
-  printf '\nPre migracija:\n'
-  for test in "${tests[@]}"; do
-    code=0
-    output=$(pg -d "$db" -f "$test" 2>&1) || code=$?
-    printf '%s\nexit=%s\n' "$output" "$code"
-    [[ $code == 3 && $output == *'apply the T06a migration first'* ]]
-  done
-
-  printf '\nPrimena migracija:\n'
-  pg -d "$db" \
-    -f backend/src/main/resources/db/migration/auth/V2__auth_account_and_session.sql \
-    -f backend/src/main/resources/db/migration/users/V3__users_profile.sql
-
-  printf '\nPosle migracija:\n'
-  for test in "${tests[@]}"; do
-    pg -d "$db" -f "$test"
-    printf 'exit=0\n'
-  done
-)
+bash backend/src/test/sql/t06a/t06a.sh
 ```
 
-Pre migracija sva četiri testa očekivano padaju jer šeme nemaju tabele; posle migracija sva četiri prolaze. Pogledaj [prvobitni zapis neuspeha](test/sql/t06a-baseline-failures.txt) i [izlaz ponovljene provere pre i posle migracija](test/sql/t06a-verification.txt).
+Ako na portu `55439` nemaš PostgreSQL, podigni jednokratni kontejner. Druga komanda čeka da baza primi veze. Posle provere ugasi kontejner, a Docker ga tada sam briše:
+
+```bash
+docker run -d --rm --name t06a-provera -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55439:5432 postgres:18
+until docker exec t06a-provera pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done
+bash backend/src/test/sql/t06a/t06a.sh
+docker stop t06a-provera
+```
+
+Isti skript pokreće posao `sql-t06a` u CI-ju ([automatske provere](../docs/automatske-provere.md)). Skript sadrži blok koji je ovde stajao do T03, bez izmene.
+
+Pre migracija sva četiri testa očekivano padaju jer šeme nemaju tabele; posle migracija sva četiri prolaze. Pogledaj [prvobitni zapis neuspeha](src/test/sql/t06a/t06a-baseline-failures.txt) i [izlaz ponovljene provere pre i posle migracija](src/test/sql/t06a/t06a-verification.txt).
+
+**T17a SQL testovi** — pokreni iz korena repozitorijuma u Bash-u: `bash backend/src/test/sql/file/run-t17a.sh`. Preduslovi su opisani na početku [skripta](src/test/sql/file/run-t17a.sh). Isti skript pokreće posao `sql-t17a` u CI-ju, i to ovako: kontejner `dsrm-t17a` bez objavljenog porta (skript radi preko `docker exec`, pa mu ne smeta baza na `5432` ili `5433`), čekanje da baza primi veze i skript. Lokalno na kraju obriši i kontejner:
+
+```bash
+docker run -d --name dsrm-t17a -e POSTGRES_PASSWORD=lokalni-test postgres:18
+until docker exec dsrm-t17a pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done
+bash backend/src/test/sql/file/run-t17a.sh
+docker rm -f dsrm-t17a
+```
 
 
 Dok test ima samostalnu komandu, u ovaj README pri njegovom spajanju dodaj tu komandu (ili link do uputstva uz test). Kada ga preuzme zajednička komanda, ažuriraj unos.
@@ -76,6 +62,27 @@ Testovi sami podižu praznu bazu `postgres:18` kroz Testcontainers i posle je br
 Pojedinačan test: `./gradlew test --tests 'rs.raf.dsrm.PokretanjeNaPraznojBaziTest'`.
 
 Gradle preskače testove (`Task :test UP-TO-DATE`) ako se ništa nije promenilo od poslednjeg prolaza. Za [završnu proveru pred spajanje](../CONTRIBUTING.md#završna-provera-pre-spajanja) ih zato pokreni ponovo: `./gradlew test --rerun`.
+
+Isti testovi rade u CI-ju, u poslu `backend` ([automatske provere](../docs/automatske-provere.md)).
+
+## Arhitektonske provere
+
+Uvedene u T03 ([#17](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17)), prema [arhitekturi](../docs/MVP_arhitektura.md) §4.2–4.4, §6.9 i §10.1. Deo su `./gradlew test`; samo one: `./gradlew test --tests 'rs.raf.dsrm.arhitektura.*'`.
+
+| Test | Šta proverava |
+|---|---|
+| `GraniceModulaTest` | Spring Modulith `verify()`: nijedan modul ne koristi `internal` paket drugog modula i nema ciklusa među modulima |
+| `DozvoljeneZavisnostiTest` | ArchUnit: modul zove samo module koje mu dozvoljava tabela §4.3 (npr. `users` ne zove nijedan, `guild` samo `users`; `platform` niko ne zove i on ne zove nikoga); paket ispod `rs.raf.dsrm` koji nije modul iz tabele ruši proveru; sav produkcioni kod je u `rs.raf.dsrm`, a u samom osnovnom paketu je samo `PlatformaApplication`, koja ne zavisi od modula; `internal` paket drugog modula ruši proveru i kad ga Spring Modulith-u otvara `@NamedInterface`; slušalac događaj iz §5.7 prima, ali ga ne pravi ni objavljuje |
+| `FkIzmedjuSemaTest` | posle svih migracija na praznoj bazi (i iz lokacija koje zadaje konfiguracija aplikacije) nema stranog ključa između šema (upit iz §10.1) |
+| `PristupSemiTest` | aplikacija sa korisnikom baze koji ima prava samo na šemu `auth` čita i piše `auth`, a baza joj odbija `users` |
+| `IzuzeciTest` | `arch/allowlist.txt` je ispravan: svaki izuzetak ima razlog i rok koji nije istekao |
+
+- **Moduli** su paketi `rs.raf.dsrm.<modul>`, a `internal` podpaket je privatan (§4.4). Spring Modulith (`GraniceModulaTest`) drugim modulima ne izlaže nijedan podpaket modula, ne samo `internal`: tip iz npr. `rs.raf.dsrm.users.dto` drugi modul koristi tek kad ga modul izloži sa `@NamedInterface`. `internal` ostaje zatvoren i tada, jer ga proverava i ArchUnit pravilo. Sav produkcioni kod je u `rs.raf.dsrm`, a u samom osnovnom paketu je samo klasa aplikacije (sa svojim fajlom), koja ne zavisi od modula: klasa van modula nije u tabeli, pa bi prenela poziv koji tabela zabranjuje. Pravila za modul počinju da važe čim njegov paket dobije prvu klasu. Tabela dozvoljenih poziva je u `src/test/kotlin/rs/raf/dsrm/arhitektura/PravilaZavisnosti.kt` i menja se samo uz promenu §4.3. Paket API sloja u §4.4 nije naveden; pravila ga očekuju kao `rs.raf.dsrm.api`. Platform (§4.1, outbox) nije u tabeli §4.3 ni kao pozivalac ni kao cilj, pa poziv ka njemu ili iz njega ruši proveru. §4.3 uređuje sinhrone pozive, a slušanje događaja katalog §5.7: slušalac sme da zavisi od klase događaja koji mu katalog namenjuje (npr. Real-time od `ResourceCreated` iz File-a), ali ne i od ostalih klasa tog modula. Spisak je `DOGADJAJI` u istom fajlu. Slušalac događaj samo prima, a pravi ga i objavljuje izvor. Real-time u §5.7 nije izvor nijednog događaja, pa proveru ruše konstruktor klase događaja, svaka objava (`publishEvent` ili `multicastEvent` na bilo kom tipu, i kao poziv i kao referenca, npr. `bus::publishEvent`) i slušalac koji vraća vrednost (Spring je objavljuje kao nov događaj; `suspend` slušalac koji vraća `Unit` prolazi). Sopstvena metoda tog imena u Real-time-u lažno ruši proveru, pa je treba preimenovati. Čitanje svojstava događaja prolazi.
+- **Granice:** ArchUnit čita prevedene klase, pa ne vidi zavisnost koju kompajler ne ostavi u njima (npr. `const val`, čiju vrednost prepisuje, ili telo `inline` funkcije, koje prepisuje u pozivaoca), ni refleksiju (`Class.forName`, `getBean` po imenu, objava preko `Method.invoke`), ni predaju događaja drugom modulu koji ga objavi. SQL nad tuđom šemom iz koda modula hvata tek test modula sa korisnikom samo za njegovu šemu (ispod), koji dodaje autor modula; pogled ili funkcija u sopstvenoj šemi koji čitaju tuđu šemu prolaze i taj test i `FkIzmedjuSemaTest`. Takve izmene vidi pregled PR-a ([granice CI-ja](../docs/automatske-provere.md#granice)).
+- **Kontrolni testovi** pokreću iste provere nad namernim povredama u `src/test/kotlin/rs/raf/primeri/` i u probnoj migraciji `src/test/resources/db/fk-preko-sema/`. Tako se vidi da provera i dalje hvata povredu. To nije deo aplikacije.
+- **Izuzeci** su u [`arch/allowlist.txt`](arch/allowlist.txt): privremeni poziv koji tabela ne dozvoljava (`zavisnost`) ili strani ključ između šema (`fk`), uvek sa razlogom i rokom. Format je opisan u zaglavlju fajla. Istekao izuzetak ruši `./gradlew test`.
+- **Test modula sa korisnikom samo za njegovu šemu:** posle migracija `TestcontainersConfiguration.korisnikSamoZaSemu(postgres, "<šema>")` pravi korisnika baze, a `vezaKa(postgres, kredencijali)` pokreće aplikaciju kao taj korisnik (Flyway i dalje radi kao vlasnik baze). Primer je `PristupSemiTest`.
+- Provere uskih tačaka poziva (npr. `Users.create_profile` zove samo Auth) dodaju se uz prve pozivaoce (#17).
 
 ## Pokretanje aplikacije
 
@@ -156,6 +163,7 @@ Pri spajanju se proveravaju prazna baza i nadogradnja sa prethodnog stanja na `d
 | PostgreSQL | 18.7 (`postgres:18`) |
 | Flyway | 12.4.0 |
 | Testcontainers | 2.0.5 |
+| ArchUnit (T03) | 1.4.2 |
 | Docker Engine | 29.9.3 (u WSL-u, linux/arm64) |
 | Docker Compose | v5.7.2 |
 | JDK za pokretanje Gradle-a | 21.0.12 |

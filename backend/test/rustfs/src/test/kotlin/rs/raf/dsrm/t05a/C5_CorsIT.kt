@@ -103,6 +103,18 @@ class C5_CorsIT {
                 "ACAM=${preflight.headers().allValues("Access-Control-Allow-Methods")} " +
                 "ACAH=${preflight.headers().allValues("Access-Control-Allow-Headers")}")
 
+        // Nalaz pregleda br. 6: kompletan preflight ima POZNAT ishod (C5-3a je
+        // 200 + sva zaglavlja, zabeleženo 2026-12-08), pa se asertuje — regresija
+        // mora da padne ako buduća verzija RustFS-a izgubi CORS odgovore.
+        // (C5-2, preflight BEZ ACRH, ostaje samo beleženje: njegovo ponašanje je
+        //  otvoren nalaz koji se preispituje kroz pregledač u T24.)
+        assertEquals(200, preflight.statusCode(), "kompletan preflight mora biti 200")
+        assertEquals(
+            listOf("http://localhost:8080"),
+            preflight.headers().allValues("Access-Control-Allow-Origin"),
+            "preflight mora vratiti ACAO sa dozvoljenim origin-om"
+        )
+
         // (b) pravi presigned PUT sa Origin zaglavljem — da li odgovor nosi ACAO?
         val key = "staging/cors-akao-proba"
         val putUrl = T05a.presignPut(key, "text/plain", 6L, 900)
@@ -116,7 +128,12 @@ class C5_CorsIT {
         )
         println("C5-3b PUT sa Origin: status=${put.statusCode()} " +
                 "ACAO=${put.headers().allValues("Access-Control-Allow-Origin")}")
-        // Beleženje bez striktnog asertovanja; ishod ide u README matricu U8.
-        assertTrue(true)
+        // Nalaz pregleda br. 6: ishod je poznat (200 + ACAO, zabeleženo 2026-12-08).
+        assertEquals(200, put.statusCode(), "presigned PUT sa Origin mora proći")
+        assertEquals(
+            listOf("http://localhost:8080"),
+            put.headers().allValues("Access-Control-Allow-Origin"),
+            "odgovor na pravi zahtev mora nositi ACAO"
+        )
     }
 }

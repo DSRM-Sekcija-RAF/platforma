@@ -17,9 +17,11 @@ import java.time.Duration
 /**
  * Zajednicka postavka T05a provere (issue #19).
  *
- * Sve dolazi iz env varijabli; podrazumevane vrednosti su javni demo par iz
- * s3-prokol-primer (.env.example), namenjen LOKALNOJ proveri. Nista se ne
- * hardcode-uje u repo kao tajna (gitleaks, §10.1).
+ * Sve dolazi iz env varijabli; podrazumevane vrednosti su javni demo par
+ * s3demo / s3demo-secret-key, objavljen u README-u s3-prokol-primer (korak 4,
+ * prijava na RustFS konzolu; .env.example tog repozitorijuma ima samo
+ * placeholder-e). Namena: LOKALNA provera. Nista se ne hardcode-uje u repo
+ * kao tajna (gitleaks, §10.1).
  *
  * Klijent je "rad sa servera" deo ugovora (U5): stat, copy, delete.
  * Presigned URL-ovi se potpisuju S3Presigner-om u pojedinacnim testovima,
@@ -62,8 +64,11 @@ object T05a {
         StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey))
 
     /**
-     * U2: potpisivanje PUT URL-a sa UVEZANOM veličinom i tipom (isto kao
-     * S3PresignService.presignUpload u s3-prokol-primer; §7.4 korak 3).
+     * U2: potpisivanje PUT URL-a sa UVEZANOM veličinom i tipom (§7.4 korak 3).
+     * Nalaz pregleda br. 5: OVO NIJE „isto kao" u demu — S3PresignService.presignUpload
+     * u s3-prokol-primer postavlja SAMO contentType; ova proba dodatno uvezuje
+     * contentLength u SigV4 potpis (to je srž nalaza 1 u README-u: RustFS odbija
+     * neusaglašenu veličinu sa 403).
      */
     fun presignPut(key: String, contentType: String, contentLength: Long, ttlSeconds: Long): String {
         val put = PutObjectRequest.builder()

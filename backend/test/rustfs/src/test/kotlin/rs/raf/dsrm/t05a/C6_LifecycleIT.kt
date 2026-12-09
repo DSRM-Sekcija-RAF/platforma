@@ -27,6 +27,10 @@ import kotlin.test.assertNotNull
  * Ovo je NAJVEĆA nepoznata T05a: da li RustFS 1.0.6 podržava lifecycle pravila
  * i kada ih stvarno izvršava. Tiket traži: započeti proveru, zabeležiti vreme
  * starta; ako rok (1 dan) još nije istekao, praćenje se nastavlja tokom T05.
+ *
+ * Eksperiment 09.12.2026. (privremeno skinut iz koda): RustFS odbija days=0 sa
+ * `400 — 'Days' for Expiration action must be a positive integer`, pa je 1 dan
+ * najkraći mogući rok (strict AWS validacija) — brže od 1 dan se ne može ispitati.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class C6_LifecycleIT {
@@ -100,9 +104,9 @@ class C6_LifecycleIT {
 
         val sada = Instant.now()
         val start = DateTimeFormatter.ISO_INSTANT.format(sada.truncatedTo(ChronoUnit.SECONDS))
-        val rok = DateTimeFormatter.ISO_INSTANT.format(sada.plusSeconds(24 * 3600))
+        val rok = DateTimeFormatter.ISO_INSTANT.format(sada.plusSeconds(24 * 3600L))
         println("C6-2 START provere isticanja: $start (UTC)")
-        println("C6-2 očekivani rok brisanja kanara: ~$rok (UTC) — pravilo od 1 dan")
+        println("C6-2 rok po pravilu (start + 24 h): ~$rok (UTC) — po AWS semantici brisanje je sledeća ponoć UTC NAKON start+24h (ovde: kanar kreiran danas u ~$start, očekivano brisanje sledećeg dana u 00:00 UTC, dakle kasnije od +24 h); vidi README odeljak Praćenje isteka i nalaz 3")
         println("C6-2 canari: staging/istek-$canariId i verify/istek-$canariId (tag proba=t05a-istek)")
 
         // Kanari su upravo upisani — stat ih vidi (uslov da praćenje u T05 ima šta da prati):

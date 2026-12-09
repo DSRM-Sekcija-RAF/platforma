@@ -56,7 +56,37 @@
   digest `sha256:ee717072…`), port 9000, probni bucket `t05a-provera`.
 
 ## Nalaz pregleda — mesto, ispravka i ishod ponovne provere
-- Nezavisni pregled: čeka se (vodič §5) pre komitovanja/PR-a.
+- Nezavisni pregled urađen 09.12.2026. (svež agent, prompt po vodiču §5) prema
+  `origin/dev` (dda9108); nalazi i ispravke:
+  1. **U5 `delete` postojećeg objekta nije vežban** (samo nepostojeći) → dodata
+     C0-4 (upiši → delete → stat → NoSuchKey) u `C0_ZdravljeIT.kt`.
+  2. **U9 precenjen u matrici** (`StorageFull`/`StorageUnavailable` nisu vežbani) →
+     README matrica precizirana: „potvrđeno: health + NotFound; StorageFull/
+     StorageUnavailable za T05".
+  3. **Očekivani rok U6 verovatno pogrešan za pola dana** (S3 lifecycle briše u
+     00:00 UTC na dan isteka) → napomena o semantici u README „Praćenje isteka".
+     Eksperiment sa skraćenim rokom (`days=0`) pokušan 09.12.2026. i pobachen
+     sa `400 — must be a positive integer` — nalaz 4 u README; varijabla
+     `T05A_LIFECYCLE_DAYS` bila je privremena i skinuta je iz koda; komitovano
+     ponašanje ostaje days=1 kao što je i bilo.
+  4. **Pogrešna referenca izvora demo para** (`.env.example` ima placeholder-e;
+     par je u README-u dema, korak 4) → ispravljena napomena u README (tabela
+     varijabli) i komentar u `T05a.kt`.
+  5. **Komentar „isto kao presignUpload" bio neprecizan** (demo postavlja samo
+     contentType, proba dodatno uvezuje contentLength) → komentar razjašnjen u
+     `T05a.kt`.
+  6. **C5-2/C5-3 ne mogu pasti** (`assertTrue(true)`) → C5-3a/C5-3b sada asertuju
+     poznati ishod (200 + ACAO sa dozvoljenim origin-om); C5-2 ostaje samo
+     beleženje (otvoren nalaz za T24).
+  7. **Drugi par kanara iz regresije 13:27Z van evidencije** → napomena u README
+     praćenju (očekivati dva para sa tagom `proba=t05a-istek`).
+- Ishod ponovne provere: puna regresija (14 testova: 13 prethodnih + C0-4)
+  pokrenuta 09.12.2026. na lokalnoj RustFS 1.0.6 instanci (isti digest
+  `sha256:ee7170…`) posle svih izmena iz pregleda — **14/14 PASSED, 0 padova**
+  (dokaz: `build/test-results/test/TEST-*.xml`, 5 suitova: 4+2+2+3+3).
+  Drugi nezavisni pregled (09.12., popodne) potvrdio je sve ispravke i 14/14
+  dokaz; njegovi ispravni nalazi (broj bajtova u komentaru C2-1, zastale fraze
+  u ovom zapisu, U4 matrica, ispis C6-2) ispravljeni su istog dana.
 
 ## Implementaciona odluka, razmatrana alternativa i razlog izbora
 - Provera kao samostalni Kotlin/Gradle mini-projekat u `backend/test/rustfs/`

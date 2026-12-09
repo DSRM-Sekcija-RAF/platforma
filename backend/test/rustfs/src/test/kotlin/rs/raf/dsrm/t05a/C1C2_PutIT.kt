@@ -70,7 +70,8 @@ class C1C2_PutIT {
             contentLength = 50L,      // najavljeno 50 bajtova
             ttlSeconds = 900
         )
-        val wrong = "samo 10 bajtova".toByteArray()   // 13 bajtova ≠ 50
+        val wrong = "samo 10 bajtova".toByteArray()   // 15 bajtova (dužina literala) ≠ 50 najavljenih
+        check(wrong.size != 50) { "sadržaj mora imati veličinu različitu od najavljene" }
 
         val (status, telo) = T05a.httpPut(url, wrong, "text/plain")
         println("C2-1 stvarni odgovor: status=$status telo=${telo.take(300)}")

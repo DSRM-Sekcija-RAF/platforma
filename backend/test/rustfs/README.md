@@ -41,7 +41,9 @@ JAVA_HOME=<JDK 17+> ./gradlew test --rerun      # npr. JAVA_HOME=C:/Users/x/.jdk
 
 Jedan ciklus: `./gradlew test --tests 'rs.raf.dsrm.t05a.C1C2_PutIT'`.
 
-Env varijable (podrazumevane su javni demo par iz s3-prokol-primer):
+Env varijable (podrazumevane su javni demo par `s3demo` / `s3demo-secret-key`,
+objavljen u **README-u** s3-prokol-primer, korak 4 — prijava na RustFS konzolu;
+napomena pregleda: `.env.example` tog repozitorijuma ima samo placeholder-e):
 
 | Varijable | Podrazumevano | Značenje |
 |---|---|---|
@@ -56,25 +58,38 @@ Env varijable (podrazumevane su javni demo par iz s3-prokol-primer):
 | U1 ključevi sa prefiksima | **potvrđeno** | rad sa `staging/`, `verify/`, `files/` kroz sve testove (path-style) |
 | U2 presigned PUT sa uvezanom veličinom i tipom | **potvrđeno** | C1-1: PUT tačne veličine → `200`; **C2-1: pogrešna veličina → odbijena sa `403`**, objekat nije ostavljen |
 | U3 presigned GET sa zaglavljima | **potvrđeno** | C3-1: `Content-Disposition: attachment; filename="predavanje-05.pdf"`, `Content-Type: application/pdf`, bajtovi identični |
-| U4 atomičan upis, stat posle upisa | **potvrđeno** | C1-1: `headObject` odmah posle PUT vidi veličinu i tip; C0-2: nepostojeći ključ = `NoSuchKey`/404 (tipizirana NotFound) |
-| U5 stat/open/copy/delete sa servera | **potvrđeno** | C4-1: `CopyObject` staging→verify; C0-3: delete nepostojećeg nije greška |
+| U4 atomičan upis, stat posle upisa | **potvrđeno: read-after-write; atomičnost za ugovorne testove T05** | C1-1: `headObject` odmah posle PUT vidi veličinu i tip (ceo objekat odjednom); C0-2: nepostojeći ključ = `NoSuchKey`/404 (tipizirana NotFound). Nalaz drugog pregleda: sama atomičnost (poluupisani objekat nikad vidljiv) ovom probom se ne može lako vežbati — pokriva je ugovorni test T05 |
+| U5 stat/open/copy/delete sa servera | **potvrđeno** | C4-1: `CopyObject` staging→verify; C0-3: delete nepostojećeg nije greška; **C0-4: delete postojećeg uklanja objekat** (dodato po nalazu pregleda br. 1; `open` — čitanje toka — vežba T05 nad adapterom) |
 | U6 istek po prefiksu (1 dan) | **potvrđeno da API postoji; vreme izvršavanja u praćenju** | C6-1: `PutBucketLifecycleConfiguration` prihvaćeno, pravila čitana nazad (`staging/`, `verify/`, days=1, Enabled). Vidi „Praćenje isteka" |
 | U7 poseban blob domen + nosniff | — van obima probe | infrastruktura proxy-ja → T26a |
 | U8 CORS za domen aplikacije | **potvrđeno, sa uočenom sitnicom** | C5-1: pravilo prihvaćeno i čitano nazad; C5-3a: kompletan preflight → `200` + `ACAO/ACAM/ACAH`; C5-3b: PUT sa Origin → `200` + `ACAO`. Nalaz u odeljku „Nalazi" |
-| U9 zdravlje i tipizirane greške | **potvrđeno** | C0 (health, NoSuchKey, idempotentno brisanje) |
+| U9 zdravlje i tipizirane greške | **potvrđeno: health + NotFound; `StorageFull`/`StorageUnavailable` za T05** | C0 (health, NoSuchKey, idempotentno brisanje, brisanje postojećeg). Nalaz pregleda br. 2: `StorageFull`/`StorageUnavailable` (503/507, §9.3) nisu vežbani — zahtevaju kvotu/pun disk, pokriva se ugovornim testovima T05 |
 
 **Puna regresija: 13/13 testova prolazi** (`./gradlew test --rerun`, 2026-12-08).
+Posle nezavisnog pregleda i ispravki (dodat C0-4, asertacije u C5-3): **14/14
+prolazi** (`./gradlew test --rerun`, 2026-12-09, lokalna RustFS 1.0.6 instanca,
+isti digest `sha256:ee7170…`; dokaz: `build/test-results/test/TEST-*.xml`).
 
 ## Praćenje isteka (U6) — nastavlja se u T05
 
-- **START provere: 2026-12-08T13:03:06Z (UTC)**
+- **START provere: 2026-12-09T12:17:18Z (UTC)** — kanari na lokalnoj RustFS 1.0.6
+  instanci (isti digest `sha256:ee7170…`), bucket `t05a-provera`.
 - Pravila: `staging/` i `verify/`, istek posle 1 dan, status Enabled.
-- Kanari (tag `proba=t05a-istek`): `staging/istek-db51380c-a275-443c-8ebf-cabcf6d80b0b`
-  i `verify/istek-db51380c-a275-443c-8ebf-cabcf6d80b0b`.
-- Očekivani rok brisanja: ~**2026-12-09T13:03Z**.
-- Procedura za nastavak u T05: `s3 ls s3://t05a-provera/ --recursive` (aws-cli) —
-  ako kanara više nema posle roka, zabeležiti tačno vreme uklanjanja i da li je
-  brisanje pokrenuto u roku / jednom dnevno / pri zahtevu.
+- Kanari (tag `proba=t05a-istek`): svaka regresija pravi po jedan par
+  (`staging/istek-<uuid>`, `verify/istek-<uuid>`); **tačka razrešenja je par od
+  ~12:17Z 9. dec** — najstariji na instanci.
+- **Očekivano brisanje posmatramo 10. dec** — tri moguće semantike se razlikuju
+  tačno tim parom:
+  - nestane ~**00:00Z 10. dec** → RustFS briše u ponoć na dan isteka
+    (kreiranje + days, zaokruženo na tu ponoć);
+  - preživi preko 12:17Z 10. dec, nestane ~**00:00Z 11. dec** → AWS semantika:
+    kreiranje + days, zaokruženo nagore na **sledeću** ponoć UTC (AWS docs
+    primer: kreiran 1/15 10:30 UTC, days=3 → rok 1/19 00:00 UTC);
+  - nestane ~**12:17Z 10. dec** → čisto „+24 h" od kreiranja.
+- Procedura: izlistati bucket (`s3 ls s3://t05a-provera/ --recursive` ili
+  privremena C6b lista), upisati kada je brisanje izvršeno u zapis T05.
+  **Bucket ne čistiti do te provere.** Eksperiment sa skraćenim rokom nije
+  moguć (vidi nalaz 4 ispod).
 
 ## Nalazi (svaki sa uticajem na platformu)
 
@@ -89,7 +104,14 @@ Env varijable (podrazumevane su javni demo par iz s3-prokol-primer):
    Ako se pojavi problem, proxy sa T26a može dodati zaglavlja.
 3. **U6 vreme izvršavanja lifecycle pravila** još nije poznato (rok 1 dan) —
    kanari postavljeni, praćenje u T05 (ovo je bio i otvoren zapis iz HANDOFF-a
-   s3-prokol-primer).
+   s3-prokol-primer). Po AWS docs roku je **kreiranje + days, zaokruženo nagore
+   na sledeću ponoć UTC**; stvarni model RustFS-a razrešava se praćenjem najstarijeg
+   para kanara (9. dec) — vidi „Praćenje isteka".
+4. **Rok isteka ne može da se skrati na brže od 1 dana** (eksperiment 09.12.2026.).
+   `PutBucketLifecycleConfiguration` sa `days=0` vraća **`400 — 'Days' for
+   Expiration action must be a positive integer`** — strict AWS validacija.
+   Uticaj: brzi eksperiment „da li i kad pravilo stvarno briše" nije moguć;
+   stvarno vreme brisanja ostaje da se posmatra na kanarima ( praćenje u T05).
 
 ## Granica ove provere
 

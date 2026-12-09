@@ -43,7 +43,8 @@ class FkIzmedjuSemaTest {
 
   /**
    * Prazna baza, aplikacija primeni migracije (uz dodatne lokacije), pa upit; izuzeci iz fajla se ne prijavljuju.
-   * `konfiguracija` ima najniži prioritet (podrazumevana svojstva), kao `application.properties`.
+   * `konfiguracija` se zadaje kao podrazumevana svojstva, koja `application.properties` nadjačava: ako on postavi
+   * `spring.flyway.locations`, kontrolni test sa lokacijom iz konfiguracije ne vidi probnu lokaciju i pada.
    */
   private fun nedozvoljeniFkPosleMigracija(
     vararg dodatneLokacije: String,

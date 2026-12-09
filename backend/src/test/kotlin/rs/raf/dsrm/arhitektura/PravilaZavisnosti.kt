@@ -82,6 +82,11 @@ object PravilaZavisnosti {
       .should(KLASA_APLIKACIJE)
       .`as`("u paketu $osnova je samo klasa aplikacije (@SpringBootApplication) i ono što je u njenom fajlu; ostali kod je u modulu iz tabele §4.3")
       .allowEmptyShould(true)
+    // I fajl klase aplikacije (npr. funkcija pored `main`) bi preneo poziv koji §4.3 zabranjuje.
+    val osnovaBezModula = noClasses().that().resideInAPackage(osnova)
+      .should().dependOnClassesThat().resideInAnyPackage(*DOZVOLJENO.keys.map { "$osnova.$it.." }.toTypedArray())
+      .`as`("paket $osnova (klasa aplikacije i njen fajl) ne zavisi od modula; poziv između modula ide samo po tabeli §4.3")
+      .allowEmptyShould(true)
 
     // §4.4: `internal` je privatan. Ne oslanja se na Spring Modulith, kome ga `@NamedInterface` ili otvoren modul otvaraju.
     val samoSvojInternal = DOZVOLJENO.keys.map { modul ->
@@ -118,7 +123,7 @@ object PravilaZavisnosti {
       )
     }
 
-    return listOf(samoModuli, uOsnovi, samoAplikacijaUOsnovi) + samoSvojInternal + samoPrijem + DOZVOLJENO.map { (izvor, dozvoljeni) ->
+    return listOf(samoModuli, uOsnovi, samoAplikacijaUOsnovi, osnovaBezModula) + samoSvojInternal + samoPrijem + DOZVOLJENO.map { (izvor, dozvoljeni) ->
       val izuzetiCiljevi = izuzeci.filter { it.first == izvor }.map { it.second }.toSet()
       val zabranjeni = DOZVOLJENO.keys - izvor - dozvoljeni - izuzetiCiljevi
       val dogadjaji = DOGADJAJI[izvor].orEmpty()

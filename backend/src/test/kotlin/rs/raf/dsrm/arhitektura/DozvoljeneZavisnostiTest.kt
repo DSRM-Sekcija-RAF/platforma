@@ -159,6 +159,16 @@ class DozvoljeneZavisnostiTest {
   }
 
   @Test
+  fun `A3 fajl klase aplikacije ne prenosi poziv izmedju modula`() {
+    val klase = ClassFileImporter().importPackages(PAKET_APLIKACIJA)
+
+    assertThatThrownBy { PravilaZavisnosti.proveri(PAKET_APLIKACIJA, klase) }
+      .hasMessageContaining("ne zavisi od modula")
+      .hasMessageContaining("AplikacijaSaFunkcijomKt")
+      .hasMessageContaining("ClanstvoAplikacija")
+  }
+
+  @Test
   fun `A3 internal paket drugog modula rusi proveru i kad je oznacen sa NamedInterface`() {
     val klase = ClassFileImporter().importPackages(PAKET_IMENOVANI)
 
@@ -183,6 +193,7 @@ class DozvoljeneZavisnostiTest {
     const val PAKET_KOREN = "rs.raf.primeri.koren"
     const val PAKET_IMENOVANI = "rs.raf.primeri.imenovani"
     const val PAKET_PRAVLJENJE = "rs.raf.primeri.pravljenje"
+    const val PAKET_APLIKACIJA = "rs.raf.primeri.aplikacija"
     const val PROBNI_PAKET = "rs.raf.primeri.zavisnosti"
 
     /** Poseban probni paket: povreda ovde ne utiče na kontrolni test važećeg izuzetka iznad. */

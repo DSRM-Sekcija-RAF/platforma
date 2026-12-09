@@ -56,7 +56,7 @@ Tajna koja je jednom ušla u istoriju ostaje u repozitorijumu i posle brisanja f
 
 Kartica traži da mentor ili administrator na `dev` podesi obavezne provere i uključi **Require branches to be up to date before merging**. Repozitorijum je privatan, a organizacija je na besplatnom planu. GitHub na tom planu odbija i zaštitu grane i rulesets (`403`, provereno 8. 12. 2026). Kriterijum ostaje otvoren dok mentor ili administrator ne odluči ([#17](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17)).
 
-Dok GitHub ne blokira spajanje, redosled se dogovara u kanalu sekcije, a nosilac pre spajanja ručno proverava ažurnost i **Checks** ([završna provera](../CONTRIBUTING.md#završna-provera-pre-spajanja)). Kada podešavanje bude moguće, predlog je da obavezna provera bude `zavrsna-provera`, jer ona pada kad bilo koji drugi posao ne uspe ili izostane. I nju, kao i ostale provere, PR može da oslabi izmenom workflow-a ([granice](#granice)).
+Dok GitHub ne blokira spajanje, redosled se dogovara u kanalu sekcije, a nosilac pre spajanja ručno proverava ažurnost i **Checks** ([završna provera](../CONTRIBUTING.md#završna-provera-pre-spajanja)). Kada podešavanje bude moguće, predlog je da obavezna provera bude `zavrsna-provera`, jer ona pada kad bilo koji drugi posao iz `ci.yml` ne uspe ili izostane. I nju, kao i ostale provere, PR može da oslabi izmenom workflow-a ([granice](#granice)).
 
 ## Granice
 

@@ -8,7 +8,7 @@
 // Ugovor revizija: docs/odluke.md (odluka 46) i docs/MVP_arhitektura.md
 // §5.9 — klijent primenjuje samo VEĆU reviziju; brisanje je konačno.
 
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
 import { primiIzmenu, primiNaKanal } from '../src/revizije.mjs';

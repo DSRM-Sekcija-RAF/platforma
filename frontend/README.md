@@ -47,4 +47,4 @@ Tema i jezik se čuvaju u pregledaču i preživljavaju ponovno učitavanje;
 „reload" u testovima je simuliran remount-om komponente, a pravi reload je
 potvrđen ručno u pregledaču nad build-ovanim `dist/` (dokaz uz PR).
 
-Zajednička komanda `npm test` pokreće i [T16a provere revizija poruka](test/revizije.test.mjs). Samo taj skup pokreće se komandom `npm test -- test/revizije.test.mjs`.
+Komanda `npm test` pokreće sve Vitest testove u ovoj verziji klijenta. Za pojedinačan skup koristi `npm test -- <putanja-do-testa>`.

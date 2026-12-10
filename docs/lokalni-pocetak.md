@@ -32,7 +32,7 @@ Za lokalni rad koristi komande koje važe na grani tiketa. Tačne verzije i pred
 | Deo | Prva provera |
 |---|---|
 | [Backend](../backend/README.md) | U `backend/` pokreni `./gradlew test --rerun` uz pokrenut Docker. Na Windowsu koristi `gradlew.bat`. Pri prvom pokretanju iz `backend/` napravi lokalnu konfiguraciju (`cp .env.example .env`) prema backend uputstvu, pa pokreni `./gradlew bootRun`. |
-| [Frontend](../frontend/README.md) | U `frontend/` pokreni `npm ci`, zatim `npm test`. Za razvoj pokreni `npm run dev`. Provera revizija T16a deo je Vitest skupa. |
+| [Frontend](../frontend/README.md) | U `frontend/` pokreni `npm ci`, zatim `npm test`. Za razvoj pokreni `npm run dev`. |
 | [SQL i arhitektura](automatske-provere.md) | Testovi arhitekture pokreću se u backend skupu. SQL provere imaju zasebne komande i preduslove u tabeli CI poslova. |
 | [S3 i RustFS](../backend/test/rustfs/README.md) | Podigni izolovanu testnu instancu RustFS-a prema uputstvu, pa u `backend/test/rustfs/` pokreni `bash gradlew test --rerun` (Windows: `gradlew.bat test --rerun`). |
 

@@ -27,8 +27,13 @@ cd <klon-s3-prokol-primer>     # npr. C:\Users\x\s3-drive-demo
 docker compose up -d           # RustFS na localhost:9000 (konzola :9001)
 ```
 
-Za reprodukciju iste verzije: `docker run -p 9000:9000 rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a`
-(uz env varijable `RUSTFS_ACCESS_KEY`/`RUSTFS_SECRET_KEY` iz `.env` primera).
+Za zasebnu instancu sa istom verzijom i javnim testnim kredencijalima, iz drugog terminala pokreni:
+
+```sh
+docker run --rm -p 127.0.0.1:9000:9000 \
+  -e RUSTFS_ACCESS_KEY=s3demo -e RUSTFS_SECRET_KEY=s3demo-secret-key \
+  rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+```
 
 ## Kako ponoviti testove
 
@@ -36,10 +41,10 @@ Iz korena repozitorijuma `platforma` (Bash; Docker mora raditi, RustFS biti upal
 
 ```sh
 cd backend/test/rustfs
-JAVA_HOME=<JDK 17+> ./gradlew test --rerun      # npr. JAVA_HOME=C:/Users/x/.jdks/corretto-21.0.9
+bash gradlew test --rerun  # potreban je JDK 21; Windows PowerShell: .\gradlew.bat test --rerun
 ```
 
-Jedan ciklus: `./gradlew test --tests 'rs.raf.dsrm.t05a.C1C2_PutIT'`.
+Jedan ciklus: `bash gradlew test --tests 'rs.raf.dsrm.t05a.C1C2_PutIT'`.
 
 Env varijable (podrazumevane su javni demo par `s3demo` / `s3demo-secret-key`,
 objavljen u **README-u** s3-prokol-primer, korak 4 — prijava na RustFS konzolu;

@@ -19,17 +19,13 @@ import kotlin.test.assertTrue
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class C5_CorsIT {
 
+    private val originAplikacije = "http://localhost:8080"
     private lateinit var s3: S3Client
 
     @BeforeAll
     fun priprema() {
         s3 = T05a.s3Client()
         T05a.ensureBucket(s3)
-    }
-
-    @Test
-    fun c51PutBucketCorsSePrihvataIcitaNazad() {
-        val originAplikacije = "http://localhost:8080"
 
         s3.putBucketCors {
             it.bucket(T05a.bucket).corsConfiguration {
@@ -43,6 +39,10 @@ class C5_CorsIT {
             }
         }
 
+    }
+
+    @Test
+    fun c51PutBucketCorsSePrihvataIcitaNazad() {
         val procitano = s3.getBucketCors { it.bucket(T05a.bucket) }.corsRules()
         println("C5-1 pravila: ${procitano.map { r -> "origins=${r.allowedOrigins()} methods=${r.allowedMethods()}" }}")
 

@@ -4,7 +4,7 @@ Na prvoj sesiji svako od vas može da pokrene test za svoj deo na svom računaru
 
 ## 1. Pripremi svoju granu
 
-Pre sesije mentor objavljuje usvojena uputstva, priprema zajednički `dev` i obezbeđuje studentima pristup privatnom repozitorijumu. Na sesiji F1 i F2 dogovaraju stek i putanju za logiku razgovora. Backend studenti dogovaraju putanje po modulima i verzije prvih migracija prema [roadmapu](roadmap-mvp.md).
+Javni repozitorijum možeš klonirati bez prijave. Za preuzimanje tiketa na privatnoj tabli i slanje grane u zajednički repo koristi GitHub nalog kome je tim dodelio pristup.
 
 Ako prvi put preuzimaš projekat, iz direktorijuma u kojem držiš fakultetske projekte pokreni:
 
@@ -13,19 +13,33 @@ git clone https://github.com/DSRM-Sekcija-RAF/platforma.git
 cd platforma
 ```
 
-Ako već imaš klon, otvori terminal u njemu. Sledeći primer je za F2 i T16a. Za svoj tiket zameni ime grane.
+Ako već imaš klon, otvori terminal u njemu. Sledeći primer koristi oznaku T06 i GitHub broj #22. Za svoj tiket zameni ime grane.
 
 ```sh
 git status --short --branch
 git fetch origin
 git rev-parse --verify origin/dev
-git switch --no-track -c feat/t16a-revizije origin/dev
+git switch --no-track -c feat/22-t06-prijava origin/dev
 git branch --show-current
 ```
 
-Pre otvaranja grane proveri da su prethodne izmene sačuvane na grani kojoj pripadaju. Poslednja komanda u primeru treba da ispiše `feat/t16a-revizije`. Ako Git ne nalazi `origin/dev`, proveri pristup i javi mentoru. Svih osam grana za prvu nedelju treba da krene sa dogovorene osnove.
+Pre otvaranja grane proveri da su prethodne izmene sačuvane na grani kojoj pripadaju. Poslednja komanda u primeru treba da ispiše `feat/22-t06-prijava`. Ako Git ne nalazi `origin/dev`, proveri pristup i javi mentoru.
 
 ## 2. Pokreni samo ono što je potrebno tvom tiketu
+
+Za lokalni rad koristi komande koje važe na grani tiketa. Tačne verzije i preduslovi nalaze se u uputstvima modula.
+
+| Deo | Prva provera |
+|---|---|
+| [Backend](../backend/README.md) | U `backend/` pokreni `./gradlew test --rerun` uz pokrenut Docker. Na Windowsu koristi `gradlew.bat`. Za razvojni server koristi `./gradlew bootRun`. |
+| [Frontend](../frontend/README.md) | U `frontend/` pokreni `npm ci`, zatim `npm test`. Za razvoj pokreni `npm run dev`. Provera revizija T16a deo je Vitest skupa. |
+| [SQL i arhitektura](automatske-provere.md) | Testovi arhitekture pokreću se u backend skupu. SQL provere imaju zasebne komande i preduslove u tabeli CI poslova. |
+| [S3 i RustFS](../backend/test/rustfs/README.md) | Podigni izolovanu testnu instancu RustFS-a prema uputstvu, pa u `backend/test/rustfs/` pokreni `bash gradlew test --rerun` (Windows: `gradlew.bat test --rerun`). |
+
+Frontend može da razvija ekran ili klijentsku logiku uz kontrolisane HTTP i WS odgovore iz ugovora. Povezivanje sa stvarnim serverom proverava se na integracionom tiketu iz [roadmapa](roadmap-mvp.md). Za SQL tikete koristi posebnu testnu bazu i proveri primenu migracija i kroz zajednički Flyway postupak.
+
+<details>
+<summary>Prvobitna podela prvih osam tiketa i njihovi početni scenariji</summary>
 
 | Tiket | Lokalno okruženje | Prvi proverljiv scenario |
 |---|---|---|
@@ -38,28 +52,7 @@ Pre otvaranja grane proveri da su prethodne izmene sačuvane na grani kojoj prip
 | F1 · T02 | Dogovoreni frontend alat i pregledač | Napiši test početnog ekrana, zatim napravi ekran i pokaži da izbor teme i jezika preživljava ponovno učitavanje. U `frontend/README.md` ostavi tačne komande za instalaciju, test, lokalni razvoj i izgradnju. |
 | F2 · T16a | Dogovoreni jezik za klijent i samostalni test-runner | Za istu poruku primeni REST snimak revizije 0, WS brisanje revizije 2 i zakasnelu izmenu revizije 1. Poruka ostaje obrisana na reviziji 2. Isti ishod treba da važi ako potom ponovo stigne stari REST snimak. |
 
-**Kako iskoristiti prošlonedeljnu predaju.** U [slučajevima upotrebe i skicama](slucajevi-upotrebe-mvp.md) već su prikazani korisnici i ciljevi platforme, kao i uobičajen tok, čekanje i neuspeh pri otpremanju. Oboje počnite svoje prve implementacione tikete. Kasnije u T24a pretvorite skicu u testove komponente: prenos na 100% i odgovor 202 prikazuju obradu, potvrđen resurs postaje dostupan za prilog, a posle 413 korisnik bira drugi fajl. U T24 ponovite te scenarije sa stvarnim serverom i proverite dovršetak preko HTTP statusa ako izostane WS događaj.
-
-**Kako F2 počinje dok F1 postavlja projekat.** Ako ste izabrali JavaScript/TypeScript stek, jedna jednostavna opcija je čist ECMAScript modul i test sa ekstenzijom `.mjs`. F2 može pozvati ugrađeni Node test-runner iz korena repoa čim napravi prvi test, na primer:
-
-```sh
-node --version
-node --test frontend/test/revizije.test.mjs
-```
-
-Ovo je predlog putanje za fajl koji nastaje u T16a. F2 sa agentom priprema testne primere REST odgovora i WS događaja iz §5.7 i §5.9 arhitekture. Za ovaj test dovoljni su ti ulazi i funkcija koja ažurira stanje poruke. F1 može istovremeno da uređuje manifest, konfiguraciju izgradnje i početni ekran. Kada obe kartice stignu na `dev`, provera T16a ulazi u zajedničko pokretanje frontend testova za CI (T03). Ako T16a stigne posle T03, njen nosilac proverava da je CI otkrio i pokrenuo taj test. U T16 isti kod koristi pravi klijent, uz stvarni REST i WS. Za ekrane naloga prva takva provera je T11b.
-
-**Kako SQL tiketi počinju dok B1 postavlja server.** Ako koristiš instalirani PostgreSQL, za svoj tiket napravi posebnu testnu bazu. Ako koristiš Docker, sledeći primer pravi izolovanu bazu za T06a. Za T12a ili T17a zameni `dsrm-t06a` odgovarajućim imenom. `psql` se pokreće u kontejneru.
-
-```sh
-docker run --name dsrm-t06a --network none -e POSTGRES_PASSWORD=lokalni-test -d postgres:15
-docker exec dsrm-t06a pg_isready -U postgres
-docker exec -it dsrm-t06a psql -U postgres -d postgres
-```
-
-Sačekaj da `pg_isready` prikaže `accepting connections` pre ulaska u `psql`. Unutra možeš proveriti `SELECT version();` i izaći pomoću `\q`. Za dve sesije ponovi poslednju komandu u drugom terminalu. Prvu komandu koristiš samo pri pravljenju kontejnera. Posle ga možeš zaustaviti sa `docker stop dsrm-t06a` i ponovo pokrenuti sa `docker start dsrm-t06a`. Lozinka u primeru namenjena je ovoj izolovanoj lokalnoj bazi.
-
-Pre primene svoje migracije u testnoj bazi pripremi prazne šeme koje tvoj tiket koristi. Za T06a to su `CREATE SCHEMA IF NOT EXISTS auth;` i `CREATE SCHEMA IF NOT EXISTS users;`. Da pokreneš SQL iz fajla, kopiraj **stvarnu putanju svoje migracije** pomoću `docker cp` u kontejner pod imenom `/tmp/migracija.sql`, pa izvrši `docker exec dsrm-t06a psql -v ON_ERROR_STOP=1 -U postgres -f /tmp/migracija.sql`. U svojoj proveri očekivanu povredu ograničenja potvrdi eksplicitno. Kada zajednička osnova stigne na `dev`, prema uputstvu iz T01 proveri i Flyway pokretanje na praznoj bazi i nadogradnju prethodne verzije.
+</details>
 
 ## 3. Daj agentu tiket i pribavi dokaz
 
@@ -80,7 +73,7 @@ git log --oneline HEAD..origin/dev
 git merge origin/dev
 ```
 
-Ako postoji konflikt, usaglasi oba ponašanja, pregledaj rezultat i dovrši merge. Za brzu proveru ponovi svoj test i pogođene testove kolega. Ako je stigao T01 ili T02, pročitaj dopunjeni README odgovarajućeg dela, preuzmi zavisnosti i proveri svoj deo i kroz zajedničko pokretanje. Kada su provere završene, pošalji aktuelnu granu komandom `git push -u origin HEAD`. Otvori ili ažuriraj PR prema `dev` i traži nezavisni LLM pregled konačne izmene. Pre spajanja prođi kroz [završnu proveru svih testova](../CONTRIBUTING.md#završna-provera-pre-spajanja).
+Ako postoji konflikt, usaglasi oba ponašanja, pregledaj rezultat i dovrši merge. Za brzu proveru ponovi svoj test i pogođene testove kolega. Ako su se promenile zavisnosti ili način pokretanja, prati ažurirano uputstvo odgovarajućeg modula. Kada su provere završene, pošalji aktuelnu granu komandom `git push -u origin HEAD`. Otvori ili ažuriraj PR prema `dev` i traži nezavisni LLM pregled konačne izmene. Pre spajanja prođi kroz [završnu proveru svih testova](../CONTRIBUTING.md#završna-provera-pre-spajanja).
 
 **Tvoj tiket je spojen i počinješ novi.** Za novi tiket uradi svež fetch i otvori novu granu iz `origin/dev`. Na primer, F2 posle T16a može preuzeti T24a kada je njegov prethodnik T02 već na `dev`:
 

@@ -1,8 +1,6 @@
 # Frontend
 
-Dvoje studenata radi na jednoj veb-aplikaciji za razgovor i materijale. Pre prve podele posla dogovaraju stek. T02 postavlja zajedničku osnovu, a T16a isporučuje izdvojenu logiku prikaza poruka koju je moguće proveriti od prvog dana.
-
-Kriterijumi, sledeći koraci i uvezivanje sa stvarnim API-jem su u [roadmapu](../docs/roadmap-mvp.md). Komande za razvoj, testiranje i izgradnju klijenta stižu uz T02.
+Klijent koristi React, TypeScript, Vite i Vitest. Kriterijumi za funkcije i povezivanje sa stvarnim API-jem nalaze se u [roadmapu](../docs/roadmap-mvp.md).
 
 Dok test ima samostalnu komandu, u ovaj README pri njegovom spajanju dodaj tu komandu (ili link do uputstva uz test). Kada ga preuzme zajednička komanda, ažuriraj unos.
 
@@ -51,6 +49,4 @@ Tema i jezik se čuvaju u pregledaču i preživljavaju ponovno učitavanje;
 „reload" u testovima je simuliran remount-om komponente, a pravi reload je
 potvrđen ručno u pregledaču nad build-ovanim `dist/` (dokaz uz PR).
 
-Kad T16a stigne na `dev`, njegov samostalni `.test.mjs` test preuzima zajednička
-komanda `npm test` (Vitest-ov default include hvata i `.mjs` fajlove); dotle
-za njega važi gore navedeni pasus o samostalnim komandama.
+Zajednička komanda `npm test` pokreće i [T16a provere revizija poruka](test/revizije.test.mjs). Samo taj skup pokreće se komandom `npm test -- test/revizije.test.mjs`.

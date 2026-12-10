@@ -54,15 +54,13 @@ Tajna koja je jednom ušla u istoriju ostaje u repozitorijumu i posle brisanja f
 
 ## Uslov spajanja
 
-Kartica traži da mentor ili administrator na `dev` podesi obavezne provere i uključi **Require branches to be up to date before merging**. Repozitorijum je privatan, a organizacija je na besplatnom planu. GitHub na tom planu odbija i zaštitu grane i rulesets (`403`, provereno 8. 12. 2026). Kriterijum ostaje otvoren dok mentor ili administrator ne odluči ([#17](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17)).
-
-Dok GitHub ne blokira spajanje, redosled se dogovara u kanalu sekcije, a nosilac pre spajanja ručno proverava ažurnost i **Checks** ([završna provera](../CONTRIBUTING.md#završna-provera-pre-spajanja)). Kada podešavanje bude moguće, predlog je da obavezna provera bude `zavrsna-provera`, jer ona pada kad bilo koji drugi posao iz `ci.yml` ne uspe ili izostane. I nju, kao i ostale provere, PR može da oslabi izmenom workflow-a ([granice](#granice)).
+Na javnom repozitorijumu GitHub Free podržava zaštitu grana. Na `dev` i `main` automatska zaštita još nije uključena. Pre svakog spajanja primenjuje se [timski postupak pre spajanja](../CONTRIBUTING.md#završna-provera-pre-spajanja). Status podešavanja evidentiran je na [T03 (#17)](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17).
 
 ## Granice
 
 CI hvata povrede u kodu i slučajne greške. Namerno slabljenje provera vidi samo pregled PR-a: workflow, skripte koje ga proveravaju i testovi su deo samog PR-a, pa ih PR može izmeniti zajedno. Zato izmene u `.github/`, testovima, `backend/build.gradle.kts`, `frontend/vite.config.ts` i `backend/arch/allowlist.txt` pregledaj posebno pažljivo. Provere, na primer, ne vide:
 
-- samostalni test za koji niko nije dodao posao;
+- samostalni test za koji niko nije dodao posao. Trenutno je to [RustFS T05a](../backend/test/rustfs/README.md). Prolaz ovog skupa proverava se zasebno na istom kandidatu i beleži u PR-u;
 - uklonjenu anotaciju `@Test` (metoda više nije test, a skup ostaje; `@Test` metodu koja vraća vrednost, npr. Kotlin izrazno telo `fun test() = …`, JUnit odbija i backend posao pada);
 - red sa komentarom `gitleaks:allow`, koji gitleaks preskače;
 - zaobilaženje propisanog poziva završne skripte u samom Bash-u (npr. `exit 0` pre njega);
@@ -70,6 +68,6 @@ CI hvata povrede u kodu i slučajne greške. Namerno slabljenje provera vidi sam
 
 Granice arhitektonskih provera su u [backend uputstvu](../backend/README.md#arhitektonske-provere).
 
-## Minuti
+## GitHub Actions
 
-Na privatnom repozitorijumu besplatni plan ima ograničen broj minuta za Actions. Zato workflow kešira Gradle i npm zavisnosti, a novi push u isti PR otkazuje prethodno izvršavanje. Poslovi se ne preskaču prema izmenjenim putanjama, jer bi `zavrsna-provera` tada pala.
+CI koristi standardne GitHub-hosted Linux runnere, koji su besplatni za javne repozitorijume. Novi push na isti PR otkazuje prethodno izvršavanje. Provere se pokreću i za izmene dokumentacije. [GitHub Actions — obračun korišćenja](https://docs.github.com/en/actions/concepts/billing-and-usage)

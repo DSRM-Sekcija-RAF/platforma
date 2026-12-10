@@ -8,19 +8,17 @@ Okruženje za prvi tiket i nastavak posle spajanja opisani su u [smernicama za l
 
 ## Komande (T02)
 
-Potrebni alati: Node.js ≥ 20 (provereno na v26.14.0) i npm (provereno 12.2.3).
-Zahtev je zapisan i u `engines` polju `package.json` — advisory je: npm na
-starijem Node-u upozorava, ali ne blokira instalaciju bez `engine-strict`.
+Koristi Node.js 26 kao u CI-ju (lokalno provereno na 26.14.0) i npm (provereno 12.2.3). Deklarisani minimum paketa je Node 20, ali zaključana verzija jsdom-a zahteva noviji Node za testove.
 Sve komande se pokreću iz direktorijuma `frontend/`:
 
 ```sh
-npm install     # instalacija zavisnosti — prvi put posle klona
+npm ci          # instalacija zavisnosti — prvi put posle klona
 npm test        # svi testovi (Vitest + Testing Library, jednokratan prolaz)
 npm run dev     # lokalni razvojni server → http://localhost:5173
 npm run build   # provera tipova (tsc -b) + produkcijski build u dist/
 ```
 
-Provera da sve radi: `npm install && npm test` iz čistog klona prolazi bez
+Provera da sve radi: `npm ci && npm test` iz čistog klona prolazi bez
 dodatne konfiguracije; `npm run build` proizvodi statički `dist/` koji može
 da se posluži iza proxy-ja (§3.2 arhitekture, T26).
 

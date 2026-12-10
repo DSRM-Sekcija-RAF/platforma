@@ -36,10 +36,10 @@ Iz korena repozitorijuma `platforma` (Bash; Docker mora raditi, RustFS biti upal
 
 ```sh
 cd backend/test/rustfs
-JAVA_HOME=<JDK 17+> ./gradlew test --rerun      # npr. JAVA_HOME=C:/Users/x/.jdks/corretto-21.0.9
+bash gradlew test --rerun  # potreban je JDK 21; Windows PowerShell: .\gradlew.bat test --rerun
 ```
 
-Jedan ciklus: `./gradlew test --tests 'rs.raf.dsrm.t05a.C1C2_PutIT'`.
+Jedan ciklus: `bash gradlew test --tests 'rs.raf.dsrm.t05a.C1C2_PutIT'`.
 
 Env varijable (podrazumevane su javni demo par `s3demo` / `s3demo-secret-key`,
 objavljen u **README-u** s3-prokol-primer, korak 4 — prijava na RustFS konzolu;

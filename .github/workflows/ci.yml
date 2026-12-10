@@ -83,6 +83,37 @@ jobs:
       - name: Provera tipova i build (npm run build)
         run: npm run build
 
+  rustfs-t05a:
+    name: rustfs-t05a
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Pokretanje izolovanog RustFS-a 1.0.6
+        run: |
+          docker run -d --name rustfs -p 127.0.0.1:9000:9000 \
+            -e RUSTFS_ACCESS_KEY=s3demo -e RUSTFS_SECRET_KEY=s3demo-secret-key \
+            rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+          curl --retry 30 --retry-all-errors --retry-delay 1 --fail --silent --show-error http://127.0.0.1:9000/health
+      - name: Otkrivanje i izvršavanje T05a testova
+        working-directory: backend/test/rustfs
+        run: |
+          bash gradlew test --test-dry-run
+          mv build/test-results/test build/otkriveni-testovi
+          bash gradlew test --rerun
+      - name: Provera JUnit izveštaja za RustFS
+        working-directory: backend/test/rustfs
+        run: >-
+          node ../../../.github/scripts/proveri-junit.mjs build/test-results/test
+          --otkriveni build/otkriveni-testovi
+          rs.raf.dsrm.t05a.C0_ZdravljeIT rs.raf.dsrm.t05a.C1C2_PutIT
+          rs.raf.dsrm.t05a.C3C4_GetCopyIT rs.raf.dsrm.t05a.C5_CorsIT rs.raf.dsrm.t05a.C6_LifecycleIT
+
   sql-t06a:
     name: sql-t06a
     runs-on: ubuntu-latest
@@ -153,7 +184,7 @@ jobs:
     name: zavrsna-provera
     # Izvršava se i kad neki posao padne ili bude preskočen, da bi to prijavila kao pad.
     if: always()
-    needs: [backend, frontend, sql-t06a, sql-t17a, gitleaks]
+    needs: [backend, frontend, rustfs-t05a, sql-t06a, sql-t17a, gitleaks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # actions: read samo za čitanje spiska poslova ovog izvršavanja (korak ispod).
@@ -184,7 +215,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           # Isti spisak kao u needs iznad i u docs/automatske-provere.md (proverava ga provere.test.mjs).
-          OCEKIVANI: backend frontend sql-t06a sql-t17a gitleaks
+          OCEKIVANI: backend frontend rustfs-t05a sql-t06a sql-t17a gitleaks
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}

@@ -22,10 +22,11 @@ Radna grana svakog tiketa kreće sa aktuelnog `origin/dev`. Za izdanje se pripre
 
 **Svaki PR prema `dev` sme da se spoji tek kada svi do tada uvedeni automatski testovi projekta prođu na kombinaciji izmene i aktuelnog `dev`.** To obuhvata backend i frontend, ranije i nove testove, uključujući integracione i izvršive arhitektonske provere. Tokom TDD-a slobodno pokreći samo test za scenario koji upravo razvijaš.
 
-**Dok GitHub automatski ne blokira zastarele PR-ove, dogovorite redosled spajanja** u zajedničkom kanalu sekcije. Kada dođe tvoj red, potvrdi sa ostalim nosiocima da samo ti spajaš, pa kreni od koraka 1. Javi kada završiš ili prepustiš red. Ostali za to vreme nastavljaju rad na svojim granama.
+**GitHub štiti `dev`.** Svaki tiket prolazi kroz PR. Nosilac ga sam spaja kada njegova grana uključuje najnoviji `dev`, `zavrsna-provera` je zelena i ispunjeni su kriterijumi tiketa. Posebno odobrenje drugog studenta nije obavezno. Ako kolega u međuvremenu spoji drugi PR, ponovi korake za novi `dev`.
 
 1. Na grani tiketa sačuvaj sve izmene u komitima. Pokreni `git fetch origin`, zatim `git merge origin/dev`. Razreši eventualne konflikte i pošalji konačnu granu na GitHub.
-2. Na konačnoj kombinaciji izvrši i postojeće samostalne testove van CI-ja. Za [RustFS T05a](backend/test/rustfs/README.md) uz PR zabeleži provereni SHA, komandu, broj izvršenih testova i rezultat ili link do njihovog izvršavanja na istom kandidatu.
+2. Proveri da su svi testovi koje tvoj tiket uvodi obuhvaćeni odgovarajućim CI poslom. Samostalni RustFS skup ima svoj posao `rustfs-t05a`. Ako novi test nema posao, dopuni CI prema [uputstvu](docs/automatske-provere.md#kad-dodaješ-test-ili-posao).
+
 3. Otvori **Checks** na PR-u. Otvori detalje svakog očekivanog posla prema [spisku iz projektnog uputstva](docs/automatske-provere.md). U izlazu proveri da su se testovi zaista izvršili i prošli. Ako posla nema ili piše `skipped`, otkloni uzrok sa nosiocem CI-ja i sačekaj novo izvršavanje. U PR priloži link do uspešnog izvršavanja. Ako uvodiš novi test, proveri u izlazu da ga zajednička komanda pokreće.
 4. Ako obavezan test padne, bude preskočen ili se ne pokrene, PR ostaje otvoren. Pogledaj izlaz, ponovi proveru lokalno i ispravi uzrok. Ako isti test pada i na čistom `origin/dev`, zabeleži komandu i rezultat i javi nosiocu pogođenog tiketa. Posle ispravke ponovi ceo skup. Neposredno pre spajanja pokreni `git fetch origin` pa `git log --oneline HEAD..origin/dev`. Prazan izlaz druge komande znači da tvoja grana uključuje najnoviji preuzeti `dev`. Ako vidiš komite, vrati se na korak 1. Svaka nova izmena u PR-u ili na `dev` zahteva novu kompletnu proveru kombinovane verzije.
 

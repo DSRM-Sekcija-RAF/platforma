@@ -20,10 +20,12 @@ BEGIN
     SELECT count(*) INTO found
       FROM pg_constraint c
       JOIN pg_class t ON t.oid = c.conrelid
-     WHERE (t.relname = 'message' AND c.conname = 'message_channel_seq_uq'    AND c.contype = 'u')
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+     WHERE n.nspname = 'message'
+       AND ((t.relname = 'message' AND c.conname = 'message_channel_seq_uq'    AND c.contype = 'u')
         OR (t.relname = 'message' AND c.conname = 'message_author_client_uq'  AND c.contype = 'u')
         OR (t.relname = 'message' AND c.conname = 'message_channel_fk'        AND c.contype = 'f')
-        OR (t.relname = 'channel_state' AND c.conname = 'channel_state_pk'    AND c.contype = 'p');
+        OR (t.relname = 'channel_state' AND c.conname = 'channel_state_pk'    AND c.contype = 'p'));
 
     IF found <> 4 THEN
         RAISE EXCEPTION 'očekivana 4 ograničenja (2 UNIQUE, 1 FK, 1 PK), a katalog pokazuje %', found;

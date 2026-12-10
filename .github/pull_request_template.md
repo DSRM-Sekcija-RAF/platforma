@@ -22,6 +22,6 @@ Gde je AI pomogao, šta ste proverili i koje ste važne pretpostavke ispravili?
 - [ ] Svež LLM agent pregledao je izmenu prema ugovorima. Nalazi i ponovne provere su zabeleženi.
 - [ ] Svi postojeći automatski testovi projekta prošli su na konačnoj izmeni sa aktuelnom ciljnom granom. Posle poslednje promene bilo koje grane proveren je ceo skup.
 
-Uz PR priloži link ka uspešnom izvršavanju u **Checks** i rezultate samostalnih testova van CI-ja za isti kandidat. [Spisak provera na razvojnoj grani](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/docs/automatske-provere.md).
+Uz PR priloži link ka uspešnom izvršavanju u **Checks** i, ako tiket zahteva dodatnu proveru, njen rezultat za isti SHA. [Spisak provera na razvojnoj grani](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/docs/automatske-provere.md).
 
 Za izdanje mentor navodi provereni SHA sa `dev`, scenario demonstracije, ishod svoje provere i SHA ciljnog `main`.

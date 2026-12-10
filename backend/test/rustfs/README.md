@@ -27,8 +27,13 @@ cd <klon-s3-prokol-primer>     # npr. C:\Users\x\s3-drive-demo
 docker compose up -d           # RustFS na localhost:9000 (konzola :9001)
 ```
 
-Za reprodukciju iste verzije: `docker run -p 9000:9000 rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a`
-(uz env varijable `RUSTFS_ACCESS_KEY`/`RUSTFS_SECRET_KEY` iz `.env` primera).
+Za zasebnu instancu sa istom verzijom i javnim testnim kredencijalima, iz drugog terminala pokreni:
+
+```sh
+docker run --rm -p 127.0.0.1:9000:9000 \
+  -e RUSTFS_ACCESS_KEY=s3demo -e RUSTFS_SECRET_KEY=s3demo-secret-key \
+  rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+```
 
 ## Kako ponoviti testove
 

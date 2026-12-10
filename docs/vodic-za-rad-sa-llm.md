@@ -117,7 +117,7 @@ Proveri da grana mog tiketa uključuje aktuelni origin/dev. Pronađi komande
 za sve postojeće testove projekta, uključujući druge module i samostalne
 testove iz ranijih tiketa. Za konačnu kombinovanu verziju navedi šta je
 pokrenuto, šta je prošlo, palo ili preskočeno i gde se vidi rezultat.
-Proveri najnovije CI izvršavanje na PR-u i rezultat samostalnih provera van CI-ja. Ako nemaš pristup, navedi šta da proverim u Checks i koje dokaze treba da potvrdim za isti SHA.
+Proveri najnovije CI izvršavanje na PR-u i, ako tiket traži dodatnu proveru, njen rezultat. Ako nemaš pristup, navedi šta da proverim u Checks i koje dokaze treba da potvrdim za isti SHA.
 Ako je neki obavezan test izostao ili pao, ostavi PR otvoren i predloži
 kako da utvrdimo uzrok. Ako se grana tiketa ili dev promene, ponovi proveru.
 ```

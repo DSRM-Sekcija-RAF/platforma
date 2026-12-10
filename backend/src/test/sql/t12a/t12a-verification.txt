@@ -1,0 +1,110 @@
+18.7 (Debian 18.7-1.pgdg13+5)
+CREATE DATABASE
+CREATE SCHEMA
+
+Pre migracija:
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_normalni_tok.sql:73: ERROR:  Missing message.channel_state or message.message; apply the T12a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 18 at RAISE
+exit=3
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_fallback_tok.sql:81: ERROR:  Missing message.channel_state or message.message; apply the T12a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 18 at RAISE
+exit=3
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_rollback_seq.sql:28: ERROR:  Missing message.channel_state or message.message; apply the T12a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+exit=3
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_dupli_client_id.sql:29: ERROR:  Missing message.channel_state or message.message; apply the T12a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+exit=3
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_oblik_seme.sql:47: ERROR:  Missing message.channel_state or message.message; apply the T12a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 7 at RAISE
+exit=3
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_poruka_bez_brojaca.sql:40: ERROR:  Missing message.channel_state or message.message; apply the T12a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 10 at RAISE
+exit=3
+
+Primena migracija:
+CREATE SCHEMA
+CREATE SCHEMA
+CREATE SCHEMA
+psql:backend/src/main/resources/db/migration/V1__seme_modula.sql:6: NOTICE:  schema "message" already exists, skipping
+CREATE SCHEMA
+CREATE SCHEMA
+CREATE SCHEMA
+CREATE TABLE
+CREATE TABLE
+
+Posle migracija:
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_normalni_tok.sql:73: NOTICE:  PASS: consecutive seq 1..2 over two sends in one channel
+DO
+ROLLBACK
+exit=0
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_fallback_tok.sql:81: NOTICE:  PASS: first send creates channel_state with last_seq 1, second continues to 2
+DO
+ROLLBACK
+exit=0
+BEGIN
+DO
+COMMIT
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_rollback_seq.sql:61: NOTICE:  transakcija je uzela seq 1 i poruku — sad ide ROLLBACK
+DO
+ROLLBACK
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_rollback_seq.sql:100: NOTICE:  PASS: posle rollback-a sledeće slanje dobija seq 1 — nema rupa
+DO
+ROLLBACK
+exit=0
+BEGIN
+DO
+INSERT 0 1
+INSERT 0 1
+COMMIT
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_dupli_client_id.sql:87: NOTICE:  dupli client_id je odbijen od strane baze — transakcija se poništava
+DO
+ROLLBACK
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_dupli_client_id.sql:129: NOTICE:  PASS: dupli client_id nije potrošio seq — sledeći pošiljalac dobio 2
+DO
+ROLLBACK
+exit=0
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_oblik_seme.sql:47: NOTICE:  PASS: ograničenja postoje i nema FK-ova preko šema
+DO
+ROLLBACK
+exit=0
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_poruka_bez_brojaca.sql:40: NOTICE:  poruka bez brojača kanala je odbijena od strane FK — očekivano
+psql:backend/src/test/sql/t12a/t12a_poruka_bez_brojaca.sql:40: NOTICE:  PASS: poruka ne može da postoji bez brojača kanala
+DO
+ROLLBACK
+exit=0
+
+Konkurentna dodela seq (dve sesije):
+BEGIN
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+DO
+BEGIN
+psql:backend/src/test/sql/t12a/t12a_konkurentno_b.sql:46: NOTICE:  B je bio blokiran od strane A (lock_timeout je istekao) — očekivano
+DO
+ a_drzi_bravu
+--------------
+
+(1 row)
+
+COMMIT
+DO
+psql:backend/src/test/sql/t12a/t12a_konkurentno_b.sql:102: NOTICE:  PASS: konkurentna dodela — B je čekao na bravi i dobio seq 2
+DO
+COMMIT
+DROP DATABASE

@@ -15,7 +15,7 @@ git rev-parse --show-toplevel
 git status --short --branch
 ```
 
-Prva komanda treba da prikaže putanju do tvog klona projekta `platforma`. Druga prikazuje granu i lokalne izmene. Za tiket pripremi svoju granu prema [uputstvu za doprinos](../CONTRIBUTING.md). Ako već koristiš Codex CLI, iz korena repoa ukucaj `codex` i u otvorenu sesiju nalepi prompt ispod. U grafičkom alatu otvori taj isti direktorijum kao radni prostor i započni nov razgovor. Ako alat ne može da pročita privatni tiket, nalepi ceo tekst sa kriterijumima. Zameni tekst u uglastim zagradama svojim podacima.
+Prva komanda treba da prikaže putanju do tvog klona projekta `platforma`. Druga prikazuje granu i lokalne izmene. Za tiket pripremi svoju granu prema [uputstvu za doprinos](../CONTRIBUTING.md). Ako već koristiš Codex CLI, iz korena repoa ukucaj `codex` i u otvorenu sesiju nalepi prompt ispod. U grafičkom alatu otvori taj isti direktorijum kao radni prostor i započni nov razgovor. Ako alat ne može da pročita tiket, nalepi ceo tekst sa kriterijumima. Zameni tekst u uglastim zagradama svojim podacima.
 
 ```text
 Radimo na tiketu [broj i tekst ili link]. Za sada samo čitaj. Pronađi
@@ -110,15 +110,14 @@ Na primer, recenzent može primetiti da ponovljeni join vraća `200` i čuva ulo
 
 Otvori pull request (PR) za svoj tiket i popuni [šablon](../.github/pull_request_template.md). Poveži tiket i implementacioni zapis. Navedi šta je promenjeno, kako drugi član može da ponovi provere, stvarne rezultate i ishod nezavisnog pregleda. Ukratko opiši gde je alat pomogao i šta si lično proverio. Kao nosilac, uskladi granu tiketa sa aktuelnim `dev`, proveri konačnu verziju i spoji PR u `dev` prema uputstvu za doprinos. Ljudsko odobrenje PR-a tiketa je dobrovoljno. Za izdanje mentor bira SHA sa `dev`, proverava tog kandidata i spaja ga u `main`. Ako usklađivanje promeni već pregledani kod, ponovi pogođene provere i vrati izmenjeni deo nezavisnom agentu.
 
-Pred spajanje daj agentu ovaj prompt. Dok T03 ne uvede GitHub Actions, sačuvaj lokalne rezultate. Posle T03 otvori **Checks** na PR-u i proveri rezultat prema [uputstvu za završnu proveru](../CONTRIBUTING.md#završna-provera-pre-spajanja).
+Pred spajanje daj agentu ovaj prompt. Otvori **Checks** na PR-u i proveri rezultat prema [uputstvu za završnu proveru](../CONTRIBUTING.md#završna-provera-pre-spajanja).
 
 ```text
 Proveri da grana mog tiketa uključuje aktuelni origin/dev. Pronađi komande
 za sve postojeće testove projekta, uključujući druge module i samostalne
 testove iz ranijih tiketa. Za konačnu kombinovanu verziju navedi šta je
 pokrenuto, šta je prošlo, palo ili preskočeno i gde se vidi rezultat.
-Dok nemamo CI, pokreni ceo skup lokalno. Ako postoji CI, proveri najnovije
-izvršavanje na PR-u. Ako nemaš pristup, reci mi šta da proverim u Checks.
+Proveri najnovije CI izvršavanje na PR-u i, ako tiket traži dodatnu proveru, njen rezultat. Ako nemaš pristup, navedi šta da proverim u Checks i koje dokaze treba da potvrdim za isti SHA.
 Ako je neki obavezan test izostao ili pao, ostavi PR otvoren i predloži
 kako da utvrdimo uzrok. Ako se grana tiketa ili dev promene, ponovi proveru.
 ```

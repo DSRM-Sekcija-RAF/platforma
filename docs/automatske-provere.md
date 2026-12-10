@@ -10,6 +10,7 @@ Na kartici **Checks** očekuju se svi poslovi iz tabele:
 |---|---|---|
 | `backend` | `./gradlew test` u `backend/`: sve backend testove, uključujući [arhitektonske provere](../backend/README.md#arhitektonske-provere). Pre toga `./gradlew test --test-dry-run` daje spisak test klasa koje Gradle pronalazi, bez izvršavanja. Posle testova proverava JUnit izveštaje: izvršen je bar jedan test, nijedan nije preskočen ni pao, i postoji izveštaj za svaku pronađenu klasu i za svih pet skupova arhitektonskih provera. | `cd backend && ./gradlew test --rerun` |
 | `frontend` | u `frontend/`: `npm ci`, `vitest list --filesOnly` (spisak test fajlova koje Vitest pronalazi, bez izvršavanja), `npm test` (uz JUnit izveštaj i istu proveru izveštaja, sa izveštajem za svaki pronađeni fajl), pa `npm run build` (provera tipova i build) | `cd frontend && npm ci && npm test && npm run build` |
+| `rustfs-t05a` | Pokreće samostalne T05a testove nad izolovanim RustFS-om 1.0.6. Proverava JUnit izveštaje pet obaveznih skupova i svih skupova koje Gradle pronađe. Dugotrajno posmatranje stvarnog isteka objekta prati T05. | Uz pokrenutu testnu instancu i JDK 21, u `backend/test/rustfs/` pokreni `bash gradlew test --rerun`. [Podesi RustFS](../backend/test/rustfs/README.md). |
 | `sql-t06a` | samostalni SQL testovi T06a, [`backend/src/test/sql/t06a/t06a.sh`](../backend/src/test/sql/t06a/t06a.sh), nad praznim PostgreSQL-om 18 na portu `55439` | vidi [backend uputstvo](../backend/README.md) |
 | `sql-t17a` | samostalni SQL testovi T17a, [`backend/src/test/sql/file/run-t17a.sh`](../backend/src/test/sql/file/run-t17a.sh), u kontejneru `dsrm-t17a` sa PostgreSQL-om 18 | `bash backend/src/test/sql/file/run-t17a.sh`; kontejner i preduslovi su opisani na početku skripta |
 | `gitleaks` | gitleaks 8.30.1 nad celom git istorijom rezultata spajanja, uključujući ono što je upisano pri razrešavanju konflikta (`--remerge-diff`): pada ako nađe ključ, lozinku ili token. Pada i ako PR doda `.gitleaks.toml` ili `.gitleaksignore`, jer bi oni iz samog PR-a mogli da utišaju nalaz | vidi [ispod](#gitleaks-lokalno) |
@@ -54,15 +55,15 @@ Tajna koja je jednom ušla u istoriju ostaje u repozitorijumu i posle brisanja f
 
 ## Uslov spajanja
 
-Kartica traži da mentor ili administrator na `dev` podesi obavezne provere i uključi **Require branches to be up to date before merging**. Repozitorijum je privatan, a organizacija je na besplatnom planu. GitHub na tom planu odbija i zaštitu grane i rulesets (`403`, provereno 8. 12. 2026). Kriterijum ostaje otvoren dok mentor ili administrator ne odluči ([#17](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17)).
+Za spajanje u `dev` GitHub zahteva PR, ažurnu granu i uspešan posao `zavrsna-provera` iz GitHub Actions. Pravilo važi i za administratore. Nosilac tiketa može sam da spoji PR posle nezavisnog LLM pregleda. Ako GitHub označi granu kao zastarelu, uskladi je sa `origin/dev`, pošalji novu verziju i sačekaj novo izvršavanje. [Koraci za studente](../CONTRIBUTING.md#završna-provera-pre-spajanja) · [T03 (#17)](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17).
 
-Dok GitHub ne blokira spajanje, redosled se dogovara u kanalu sekcije, a nosilac pre spajanja ručno proverava ažurnost i **Checks** ([završna provera](../CONTRIBUTING.md#završna-provera-pre-spajanja)). Kada podešavanje bude moguće, predlog je da obavezna provera bude `zavrsna-provera`, jer ona pada kad bilo koji drugi posao iz `ci.yml` ne uspe ili izostane. I nju, kao i ostale provere, PR može da oslabi izmenom workflow-a ([granice](#granice)).
+Za izdanje na `main` mentor bira fiksni SHA kandidata sa `dev` i proverava rezultat njegovog spajanja sa aktuelnim `main`. [Postupak izdanja](nacin-rada.md#kako-mentor-proverava-izdanje-za-main).
 
 ## Granice
 
 CI hvata povrede u kodu i slučajne greške. Namerno slabljenje provera vidi samo pregled PR-a: workflow, skripte koje ga proveravaju i testovi su deo samog PR-a, pa ih PR može izmeniti zajedno. Zato izmene u `.github/`, testovima, `backend/build.gradle.kts`, `frontend/vite.config.ts` i `backend/arch/allowlist.txt` pregledaj posebno pažljivo. Provere, na primer, ne vide:
 
-- samostalni test za koji niko nije dodao posao;
+- novi samostalni test za koji još nije dodat posao (postupak dodavanja je iznad);
 - uklonjenu anotaciju `@Test` (metoda više nije test, a skup ostaje; `@Test` metodu koja vraća vrednost, npr. Kotlin izrazno telo `fun test() = …`, JUnit odbija i backend posao pada);
 - red sa komentarom `gitleaks:allow`, koji gitleaks preskače;
 - zaobilaženje propisanog poziva završne skripte u samom Bash-u (npr. `exit 0` pre njega);
@@ -70,6 +71,6 @@ CI hvata povrede u kodu i slučajne greške. Namerno slabljenje provera vidi sam
 
 Granice arhitektonskih provera su u [backend uputstvu](../backend/README.md#arhitektonske-provere).
 
-## Minuti
+## GitHub Actions
 
-Na privatnom repozitorijumu besplatni plan ima ograničen broj minuta za Actions. Zato workflow kešira Gradle i npm zavisnosti, a novi push u isti PR otkazuje prethodno izvršavanje. Poslovi se ne preskaču prema izmenjenim putanjama, jer bi `zavrsna-provera` tada pala.
+CI koristi standardne GitHub-hosted Linux runnere, koji su besplatni za javne repozitorijume. Novi push na isti PR otkazuje prethodno izvršavanje. Provere se pokreću i za izmene dokumentacije. [GitHub Actions — obračun korišćenja](https://docs.github.com/en/actions/concepts/billing-and-usage)

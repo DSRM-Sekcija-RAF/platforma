@@ -65,7 +65,7 @@ napomena pregleda: `.env.example` tog repozitorijuma ima samo placeholder-e):
 | U3 presigned GET sa zaglavljima | **potvrđeno** | C3-1: `Content-Disposition: attachment; filename="predavanje-05.pdf"`, `Content-Type: application/pdf`, bajtovi identični |
 | U4 atomičan upis, stat posle upisa | **potvrđeno: read-after-write; atomičnost za ugovorne testove T05** | C1-1: `headObject` odmah posle PUT vidi veličinu i tip (ceo objekat odjednom); C0-2: nepostojeći ključ = `NoSuchKey`/404 (tipizirana NotFound). Nalaz drugog pregleda: sama atomičnost (poluupisani objekat nikad vidljiv) ovom probom se ne može lako vežbati — pokriva je ugovorni test T05 |
 | U5 stat/open/copy/delete sa servera | **potvrđeno** | C4-1: `CopyObject` staging→verify; C0-3: delete nepostojećeg nije greška; **C0-4: delete postojećeg uklanja objekat** (dodato po nalazu pregleda br. 1; `open` — čitanje toka — vežba T05 nad adapterom) |
-| U6 istek po prefiksu (1 dan) | **potvrđeno da API postoji; vreme izvršavanja u praćenju** | C6-1: `PutBucketLifecycleConfiguration` prihvaćeno, pravila čitana nazad (`staging/`, `verify/`, days=1, Enabled). Vidi „Praćenje isteka" |
+| U6 istek po prefiksu (1 dan) | **POTVRĐENO u celosti** (API + stvarno brisanje, praćenje 09–11.12.) | C6-1: pravila prihvaćena i čitana nazad; praćenje kanara: objekti se brišu **nakon isteka narednog (sledećeg) dana** — vidi „Praćenje isteka" |
 | U7 poseban blob domen + nosniff | — van obima probe | infrastruktura proxy-ja → T26a |
 | U8 CORS za domen aplikacije | **potvrđeno, sa uočenom sitnicom** | C5-1: pravilo prihvaćeno i čitano nazad; C5-3a: kompletan preflight → `200` + `ACAO/ACAM/ACAH`; C5-3b: PUT sa Origin → `200` + `ACAO`. Nalaz u odeljku „Nalazi" |
 | U9 zdravlje i tipizirane greške | **potvrđeno: health + NotFound; `StorageFull`/`StorageUnavailable` za T05** | C0 (health, NoSuchKey, idempotentno brisanje, brisanje postojećeg). Nalaz pregleda br. 2: `StorageFull`/`StorageUnavailable` (503/507, §9.3) nisu vežbani — zahtevaju kvotu/pun disk, pokriva se ugovornim testovima T05 |
@@ -75,26 +75,28 @@ Posle nezavisnog pregleda i ispravki (dodat C0-4, asertacije u C5-3): **14/14
 prolazi** (`./gradlew test --rerun`, 2026-12-09, lokalna RustFS 1.0.6 instanca,
 isti digest `sha256:ee7170…`; dokaz: `build/test-results/test/TEST-*.xml`).
 
-## Praćenje isteka (U6) — nastavlja se u T05
+## Praćenje isteka (U6) — POTVRĐENO (praćenje 09–11.12.2026.)
 
-- **START provere: 2026-12-09T12:17:18Z (UTC)** — kanari na lokalnoj RustFS 1.0.6
-  instanci (isti digest `sha256:ee7170…`), bucket `t05a-provera`.
 - Pravila: `staging/` i `verify/`, istek posle 1 dan, status Enabled.
-- Kanari (tag `proba=t05a-istek`): svaka regresija pravi po jedan par
-  (`staging/istek-<uuid>`, `verify/istek-<uuid>`); **tačka razrešenja je par od
-  ~12:17Z 9. dec** — najstariji na instanci.
-- **Očekivano brisanje posmatramo 10. dec** — tri moguće semantike se razlikuju
-  tačno tim parom:
-  - nestane ~**00:00Z 10. dec** → RustFS briše u ponoć na dan isteka
-    (kreiranje + days, zaokruženo na tu ponoć);
-  - preživi preko 12:17Z 10. dec, nestane ~**00:00Z 11. dec** → AWS semantika:
-    kreiranje + days, zaokruženo nagore na **sledeću** ponoć UTC (AWS docs
-    primer: kreiran 1/15 10:30 UTC, days=3 → rok 1/19 00:00 UTC);
-  - nestane ~**12:17Z 10. dec** → čisto „+24 h" od kreiranja.
-- Procedura: izlistati bucket (`s3 ls s3://t05a-provera/ --recursive` ili
-  privremena C6b lista), upisati kada je brisanje izvršeno u zapis T05.
-  **Bucket ne čistiti do te provere.** Eksperiment sa skraćenim rokom nije
-  moguć (vidi nalaz 4 ispod).
+- Kanari (tag `proba=t05a-istek`): 10 parova upisano 09.12. (12:17–16:48Z),
+  zajedno sa radnim objektima testova pod istim prefiksima.
+- **Zaključak: objekti se brišu nakon isteka narednog (sledećeg) dana** — ne tačno
+  posle 24 h i ne na sam dan isteka:
+  - 16:05 UTC 10.12.: svi kanari i radni objekti još prisutni (prošlo je i
+    preko 24 h od najstarijeg para) → brisanje „tačno posle 24 h" i „na dan
+    isteka" su odbačeni;
+  - 10:41 UTC 11.12.: pod `staging/` i `verify/` nema ničega od objekata
+    kreiranih 09.12. — sve je obrisano u prozoru 16:05Z 10.12. – 10:41Z 11.12.
+- **Selektivnost (kontrola nalaza):** objekat `files/68a97b33…` (van prefiksa
+  iz pravila, bez isteka) **nije obrisan** — brisanje je izvršeno po prefiksima
+  iz lifecycle pravila, ne ručno. Objekti kreirani istog dana nestaju zajedno,
+  konzistentno sa dnevnim prolazom lifecycle-a na kraju sledećeg dana.
+- **Posledica za platformu:** neisporučena otpremanja žive **do kraja narednog
+  (sledećeg) dana**, ne tačno 24 h — važno za očekivanja §7.4; ugovor U6 se ne
+  menja („1 dan" je parametar pravila).
+- Procedura za ponavljanje: `s3 ls s3://t05a-provera/ --recursive` (aws-cli) ili
+  **`./gradlew -q listaBucketa`** (alat iz ove probe, bez aws-cli). Rok kraći od
+  1 dan nije moguć (nalaz 4 ispod). Bucket se briše na kraju tiketa (uz saglasnost).
 
 ## Nalazi (svaki sa uticajem na platformu)
 
@@ -107,11 +109,10 @@ isti digest `sha256:ee7170…`; dokaz: `build/test-results/test/TEST-*.xml`).
    bilo koje zaglavlje (kao i demo), pa uobičajeni tokovi prolaze; ipak, platforma
    u T24 treba da proveri preflight kroz pravi pregledač za sve tipove fajlova.
    Ako se pojavi problem, proxy sa T26a može dodati zaglavlja.
-3. **U6 vreme izvršavanja lifecycle pravila** još nije poznato (rok 1 dan) —
-   kanari postavljeni, praćenje u T05 (ovo je bio i otvoren zapis iz HANDOFF-a
-   s3-prokol-primer). Po AWS docs roku je **kreiranje + days, zaokruženo nagore
-   na sledeću ponoć UTC**; stvarni model RustFS-a razrešava se praćenjem najstarijeg
-   para kanara (9. dec) — vidi „Praćenje isteka".
+3. **U6 vreme izvršavanja lifecycle pravila — razrešeno praćenjem (09–11.12.2026.)**:
+   objekti se brišu **nakon isteka narednog (sledećeg) dana**, ne tačno posle 24 h
+   i ne na sam dan isteka (detalji i merenja u „Praćenje isteka"). Ovo je bio i
+   otvoren zapis iz HANDOFF-a s3-prokol-primer.
 4. **Rok isteka ne može da se skrati na brže od 1 dana** (eksperiment 09.12.2026.).
    `PutBucketLifecycleConfiguration` sa `days=0` vraća **`400 — 'Days' for
    Expiration action must be a positive integer`** — strict AWS validacija.

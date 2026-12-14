@@ -104,3 +104,31 @@
 ## Link ka usvojenoj promeni dizajna, ako je primenljivo
 - Nije potrebna: nijedna sposobnost iz ugovora nije nedostajala; nalazi su
   dokumentovani u README-u (C5-2 preflight; U6 vreme izvršavanja u praćenju).
+
+## Dodatak — ishod praćenja U6 i sudbina privremenog alata (praćenje rađeno 09–11.12.2026. na T05a instanci; dokumentovano na grani T05, napravljenoj 14.12.2026. od dev-a)
+
+- **U6 je potvrđen u celosti praćenjem kanara** (10 parova, upisani 09.12.
+  12:17–16:48Z, tag `proba=t05a-istek`):
+  - 16:05 UTC 10.12.: svi kanari i radni objekti pod `staging/`/`verify/` još
+    prisutni → brisanje „tačno posle 24 h" i „na dan isteka" odbačeni;
+  - 10:41 UTC 11.12.: sve pod `staging/`/`verify/` kreirano 09.12. obrisano
+    (prozor brisanja: 16:05Z 10.12. – 10:41Z 11.12.).
+  **Zaključak: objekti se brišu nakon isteka narednog (sledećeg) dana**, ne tačno
+  posle 24 h i ne na sam dan isteka — posledica: neisporučena otpremanja žive
+  **do kraja narednog (sledećeg) dana**, ne tačno 24 h (važno za §7.4); ugovor
+  U6 se ne menja („1 dan" je parametar pravila).
+- **Selektivnost:** objekat `files/68a97b33…` (van prefiksa iz pravila) nije
+  obrisan — brisanje je po prefiksima iz lifecycle pravila, ne ručno čišćenje.
+- **Odluka o privremenom alatu C6b** (obrazloženo odstupanje od nalaza drugog
+  pregleda, koji je predložio brisanje): listing bucket-a ostaje trajno u probe,
+  ali **ne kao test nego kao Gradle task** — `./gradlew -q listaBucketa`
+  (`ListaBucketa.kt`, `main` nad istim env varijablama kao testovi). Razlog:
+  `@Test` koji ne asertuje ništa lažno uvećava regresioni brojač (14/14 mora da
+  znači „14 ugovornih provera, 0 padova"), a sposobnost „izlistaj bucket bez
+  aws-cli" je potvrđena kao korisna za praćenje U6 i dijagnostiku (T05).
+  `C6b_PrivremenaListaIT.kt` više ne postoji na grani (bio je samo nekomitovan).
+- Pokretanje alata verifikovano: 11.12. (posle brisanja: 1 objekat pod `files/`,
+  0 kanara — očekivano); ponovljeno 14.12. posle nove pune regresije (ponovo su
+  pokrenuti testovi i svih 14/14 je prošlo) — task ispravno izlistava stanje
+  bucket-a (nov par kanara + radni objekti testova; svaka regresija pravi po
+  jedan par, vidi README „Praćenje isteka").

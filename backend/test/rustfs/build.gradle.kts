@@ -36,3 +36,14 @@ tasks.withType<Test> {
     showExceptions = true
   }
 }
+
+// Alat za pracenje U6 isteka (nalazi T05a nezavisnih pregleda 09.12.): izlistava
+// probni bucket (kljuc, velicina, poslednja izmena, tagovi) bez aws-cli — S3
+// ekvivalent `aws s3 ls --recursive`. NIJE test: ne asertuje nista, pa ne ulazi
+// u regresiju. Pokretanje: ./gradlew -q listaBucketa  (iz ovog direktorijuma)
+tasks.register<JavaExec>("listaBucketa") {
+  group = "verification"
+  description = "Izlistava objekte probnog bucket-a (alat za pracenje U6 isteka)."
+  classpath = sourceSets["test"].runtimeClasspath
+  mainClass = "rs.raf.dsrm.t05a.ListaBucketaKt"   // top-level main iz ListaBucketa.kt
+}

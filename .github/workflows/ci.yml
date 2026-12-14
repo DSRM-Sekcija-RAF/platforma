@@ -158,6 +158,29 @@ jobs:
       - name: T17a SQL testovi (backend/src/test/sql/file/run-t17a.sh)
         run: bash backend/src/test/sql/file/run-t17a.sh
 
+  sql-t12a:
+    name: sql-t12a
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verzija psql-a
+        run: psql --version
+      - name: T12a SQL testovi (backend/src/test/sql/t12a/t12a.sh)
+        run: bash backend/src/test/sql/t12a/t12a.sh
+
   gitleaks:
     name: gitleaks
     runs-on: ubuntu-latest
@@ -184,7 +207,7 @@ jobs:
     name: zavrsna-provera
     # Izvršava se i kad neki posao padne ili bude preskočen, da bi to prijavila kao pad.
     if: always()
-    needs: [backend, frontend, rustfs-t05a, sql-t06a, sql-t17a, gitleaks]
+    needs: [backend, frontend, rustfs-t05a, sql-t06a, sql-t17a, sql-t12a, gitleaks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # actions: read samo za čitanje spiska poslova ovog izvršavanja (korak ispod).
@@ -215,7 +238,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           # Isti spisak kao u needs iznad i u docs/automatske-provere.md (proverava ga provere.test.mjs).
-          OCEKIVANI: backend frontend rustfs-t05a sql-t06a sql-t17a gitleaks
+          OCEKIVANI: backend frontend rustfs-t05a sql-t06a sql-t17a sql-t12a gitleaks
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}

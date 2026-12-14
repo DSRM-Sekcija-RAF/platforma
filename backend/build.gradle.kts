@@ -30,6 +30,7 @@ dependencies {
   implementation("org.springframework.boot:spring-boot-starter-webmvc")
   implementation("org.flywaydb:flyway-database-postgresql")
   implementation("org.jetbrains.kotlin:kotlin-reflect")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
   implementation("org.springframework.modulith:spring-modulith-starter-core")
   implementation("tools.jackson.module:jackson-module-kotlin")
   developmentOnly("org.springframework.boot:spring-boot-docker-compose")
@@ -40,6 +41,7 @@ dependencies {
   testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
   testImplementation("org.springframework.boot:spring-boot-testcontainers")
   testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+  testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test")
   testImplementation("org.springframework.modulith:spring-modulith-starter-test")
   // Arhitektonska pravila (T03); ista verzija koju donosi Spring Modulith 2.1.1.
   testImplementation("com.tngtech.archunit:archunit:1.4.2")

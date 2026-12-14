@@ -30,6 +30,16 @@ bash backend/src/test/sql/file/run-t17a.sh
 docker rm -f dsrm-t17a
 ```
 
+**T12a SQL testovi** — pokreni iz korena repozitorijuma u Bash-u, uz lokalni PostgreSQL 15+ (provereno na 18.7) i `psql`. Skript koristi port `55439`, pravi privremenu bazu i briše je posle sebe:
+
+```bash
+bash backend/src/test/sql/t12a/t12a.sh
+```
+
+Ako na portu `55439` nemaš PostgreSQL, podigni jednokratni kontejner (isti obrazac kao za T06a iznad). Isti skript pokreće posao `sql-t12a` u CI-ju ([automatske provere](../docs/automatske-provere.md)) i primenjuje samo migracije svog tiketa (`V1` i `V5`).
+
+Testovi pokrivaju: redosled poruka u postojećem kanalu (`last_seq` 0→1→2), nastanak brojača upsertom pri prvom slanju, konkurentnu dodelu u dve transakcije (jedna čeka bravu druge), povraćaj `seq`-a posle rollback-a, dupli `client_id` koji ne troši `seq`, oblik šeme (dva `UNIQUE`, FK unutar šeme, nula FK-ova preko šema) i odbijanje poruke bez brojača. Pogledaj [izlaz ponovljene provere pre i posle migracija](src/test/sql/t12a/t12a-verification.txt).
+
 
 Dok test ima samostalnu komandu, u ovaj README pri njegovom spajanju dodaj tu komandu (ili link do uputstva uz test). Kada ga preuzme zajednička komanda, ažuriraj unos.
 

@@ -13,10 +13,11 @@ Na kartici **Checks** očekuju se svi poslovi iz tabele:
 | `rustfs-t05a` | Pokreće samostalne T05a testove nad izolovanim RustFS-om 1.0.6. Proverava JUnit izveštaje pet obaveznih skupova i svih skupova koje Gradle pronađe. Dugotrajno posmatranje stvarnog isteka objekta prati T05. | Uz pokrenutu testnu instancu i JDK 21, u `backend/test/rustfs/` pokreni `bash gradlew test --rerun`. [Podesi RustFS](../backend/test/rustfs/README.md). |
 | `sql-t06a` | samostalni SQL testovi T06a, [`backend/src/test/sql/t06a/t06a.sh`](../backend/src/test/sql/t06a/t06a.sh), nad praznim PostgreSQL-om 18 na portu `55439` | vidi [backend uputstvo](../backend/README.md) |
 | `sql-t17a` | samostalni SQL testovi T17a, [`backend/src/test/sql/file/run-t17a.sh`](../backend/src/test/sql/file/run-t17a.sh), u kontejneru `dsrm-t17a` sa PostgreSQL-om 18 | `bash backend/src/test/sql/file/run-t17a.sh`; kontejner i preduslovi su opisani na početku skripta |
+| `sql-t12a` | samostalni SQL testovi T12a, [`backend/src/test/sql/t12a/t12a.sh`](../backend/src/test/sql/t12a/t12a.sh), nad praznim PostgreSQL-om 18 na portu `55439`; primenjuje samo `V1` i `V5` (migracije svog tiketa) | vidi [backend uputstvo](../backend/README.md) |
 | `gitleaks` | gitleaks 8.30.1 nad celom git istorijom rezultata spajanja, uključujući ono što je upisano pri razrešavanju konflikta (`--remerge-diff`): pada ako nađe ključ, lozinku ili token. Pada i ako PR doda `.gitleaks.toml` ili `.gitleaksignore`, jer bi oni iz samog PR-a mogli da utišaju nalaz | vidi [ispod](#gitleaks-lokalno) |
 | `zavrsna-provera` | testove pomoćnih skripti, uz proveru da workflow, `needs`, `OCEKIVANI` i ova tabela navode iste poslove, pa proveru da su svi poslovi iznad izvršeni i uspešni | `npm ci --prefix .github/scripts`, pa `node --test .github/scripts/provere.test.mjs` |
 
-`zavrsna-provera` pada ako bilo koji očekivani posao padne, bude preskočen (`skipped`), otkazan ili izostane. Lokalne komande pokreći iz korena repozitorijuma. Backend i `sql-t17a` traže upaljen Docker; `sql-t06a` radi i sa lokalnim PostgreSQL-om ([backend uputstvo](../backend/README.md)).
+`zavrsna-provera` pada ako bilo koji očekivani posao padne, bude preskočen (`skipped`), otkazan ili izostane. Lokalne komande pokreći iz korena repozitorijuma. Backend i `sql-t17a` traže upaljen Docker; `sql-t06a` i `sql-t12a` rade i sa lokalnim PostgreSQL-om ([backend uputstvo](../backend/README.md)).
 
 ## Kako se čita rezultat
 

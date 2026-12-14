@@ -6,7 +6,7 @@
 #   1. u kontejneru pravi novu, praznu bazu t19a_test (stara se briše);
 #   2. pravi šemu file (u aplikaciji to radi V1 iz T01);
 #   3. primenjuje migraciju V4__folder.sql (prethodnik T17a);
-#   4. primenjuje migracije V5__blob_resource.sql i V6__folder_item.sql;
+#   4. primenjuje migracije V7__blob_resource.sql i V8__folder_item.sql;
 #   5. pokreće t19a_resource_test.sql; izlazni kod 0 znači da je svih 11
 #      scenarija prošlo.
 #
@@ -39,7 +39,7 @@ echo "== Prazna baza $DB"
 psql_in -d postgres -c "DROP DATABASE IF EXISTS $DB WITH (FORCE);" -c "CREATE DATABASE $DB;"
 psql_in -d "$DB" -c "CREATE SCHEMA file;"
 
-for m in V4__folder.sql V5__blob_resource.sql V6__folder_item.sql; do
+for m in V4__folder.sql V7__blob_resource.sql V8__folder_item.sql; do
   if [ -f "$MIGRATIONS/$m" ]; then
     echo "== Migracija $m"
     psql_in -d "$DB" < "$MIGRATIONS/$m"

@@ -1,6 +1,6 @@
 -- T19a · Materijal u folderu (folder_item).
 -- Izvor: docs/MVP_arhitektura.md §6.7 (file.folder_item) i §6.13.
--- Zavisi od V4__folder.sql (T17a) i V5__blob_resource.sql (T19a).
+-- Zavisi od V4__folder.sql (T17a) i V7__blob_resource.sql (T19a).
 --
 -- Posebna tabela umesto kolone folder_id na resursu: isti resurs može
 -- biti u više foldera, a fajl poslat samo u razgovoru nije ni u jednom.

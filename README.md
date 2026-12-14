@@ -15,6 +15,8 @@ posluži i drugim zajednicama.
 
 ## Počni ovde
 
+Aktuelni kod i uputstva za studentske tikete nalaze se na [razvojnoj grani `dev`](https://github.com/DSRM-Sekcija-RAF/platforma/tree/dev). Na `main` se objavljuju proverena izdanja. Repozitorijum i [tiketi](https://github.com/DSRM-Sekcija-RAF/platforma/issues) su javni. Pristup radnoj tabli imaju članovi tima.
+
 Na [tabli zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1) svaki član bira slobodan tiket iz kolone **Spremno za rad**, dodeljuje ga sebi i pomera u **U radu**. U tiketu su opis ponašanja, prethodnici i deo specifikacije koji treba pročitati. Oznake poput T02 koriste se i u roadmapu i u naslovima GitHub tiketa.
 
 | Tema | Uputstvo |
@@ -39,14 +41,8 @@ Na [tabli zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1) svaki �
 | `docs/` | Zahtevi, odluke, zadaci i objašnjenja |
 | `.github/` | Šabloni za zadatke i pregled izmena |
 
-## Lokalno pokretanje — dopuniti nakon postavljanja osnove
+## Lokalno pokretanje
 
-Uputstvo za lokalno pokretanje treba da sadrži:
-
-- potrebne alate i njihove proverene verzije;
-- tačne komande za instalaciju i pokretanje frontenda i backenda;
-- potrebnu konfiguraciju i primer bez tajnih vrednosti, ako je potreban;
-- lokalne adrese i način provere da sve radi;
-- način pripreme probnih podataka i rešavanje poznatih problema.
-
-Pokretanje treba proveriti u čistom lokalnom okruženju.
+- [Backend](backend/README.md) — JDK, Gradle wrapper, PostgreSQL, pokretanje aplikacije i testovi.
+- [Frontend](frontend/README.md) — Node.js, instalacija zavisnosti, Vite i Vitest.
+- [Automatske provere](docs/automatske-provere.md) — poslovi na PR-u, tumačenje rezultata i samostalne provere.

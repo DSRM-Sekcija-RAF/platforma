@@ -1,7 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** specifikacija dizajna MVP-a; ne opis implementiranog sistema.
-> **Ažurirano:** 3. decembra 2026. Važeće odluke i njihova obrazloženja su u §12; ograničenja MVP-a u §11.
+> **Ažurirano:** 10. decembra 2026. Važeće odluke i njihova obrazloženja su u §12; ograničenja MVP-a u §11.
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
 ## Sadržaj
@@ -948,11 +948,22 @@ Svaki modul je opisan istim redom: opseg, algoritmi, konkurentnost. Model je u �
 access token:  JWT {sub: account_id, sid: session.id, exp: now + 15 min}
                potpis HMAC-SHA256; kid u zaglavlju omogućava rotaciju ključa
                klijent ga drži samo u memoriji
-refresh token: slučajna vrednost od 256 bita; u bazi samo SHA-256
+refresh_token: kolačić sa 256 slučajnih bita kodiranih kao Base64URL bez dopune (=); u bazi samo SHA-256 nad 32 izvorna bajta
+               Pri obnovi prvo dekodirati Base64URL, pa heširati iste bajtove.
                HttpOnly, Secure, SameSite=Strict kolačić, Path=/api/v1/auth
 ```
 
 HMAC (Hash-based Message Authentication Code) je potpis zajedničkim tajnim ključem. HttpOnly kolačić ne može da pročita JavaScript na stranici, pa ga XSS ne može ukrasti. `SameSite=Strict` i uska putanja sprečavaju da drugi sajt pokrene obnovu u ime korisnika.
+
+#### Polja registracije i prijave
+
+| Polje | Pravilo |
+|---|---|
+| `email` | Ukloniti spoljne razmake. Adresa ima jedan `@`, neprazan lokalni deo i domen, najviše 254 Unicode kodne tačke, bez unutrašnjih razmaka i kontrolnih znakova. Primeri: `Ana+test@primer.rs` sa spoljnim razmacima je prihvatljivo, a `ana @primer.rs`, `ana@@primer.rs` i `ana@` nisu. Dozvoljeni su i domeni van fakulteta. Registracija, pronalaženje naloga i ograničenje prijava porede adrese na isti način kao indeks `lower(email)` iz §6.3. |
+| `password` | Primeniti Unicode NFC pre brojanja kodnih tačaka i pre heširanja ili provere lozinke. Pri registraciji je dozvoljeno 15–128 kodnih tačaka, pri prijavi 1–128. Svi razmaci i veličina slova se čuvaju. Lozinka se ne skraćuje i nema obaveznih kombinacija znakova. |
+| `display_name` | Posle uklanjanja spoljnih razmaka ostaje 1–80 Unicode kodnih tačaka. Unutrašnji razmaci i dijakritika su dozvoljeni. Kontrolni znakovi i prelomi reda odbijaju se i na krajevima. Isto pravilo važi za `PATCH /users/me`. |
+
+Sva navedena polja su stringovi. Neispravan JSON, izostavljeno obavezno polje, pogrešan tip ili vrednost van pravila daju `400 invalid_request` pre upisa. Ispravno oblikovan zahtev sa pogrešnim kredencijalima daje `401 invalid_credentials`.
 
 #### Algoritmi
 
@@ -962,6 +973,7 @@ Registracija: POST /auth/register {email, password, display_name}
   Auth zove Users.create_profile preko javnog API-ja unutar iste transakcije
   (isti proces, ista baza). Zavisnost Auth → Users je dozvoljena i ne pravi
   ciklus jer Users ne zove nijedan modul (§4.3).
+  Posle commit-a: 201 Created, prazno telo, bez sesije, tokena i kolačića.
 
 Prijava: POST /auth/login {email, password}
   1. Ograničenje brzine → 429
@@ -972,11 +984,13 @@ Prijava: POST /auth/login {email, password}
      (SELECT … FOR UPDATE). Sada proveriti status: disabled → 403 account_disabled.
   4. INSERT session {account_id, refresh_token_hash, expires_at = now + 7d};
      UPDATE account SET last_login_at = now()
-  5. Commit transakcije iz koraka 3–4, pa odgovor: {access_token} u telu, refresh token u kolačiću
+  5. Commit transakcije iz koraka 3–4, pa 200 OK sa {"access_token": "…"} i kolačićem refresh_token.
+     Kolačić je trajan i ističe istovremeno sa sesijom, za sedam dana.
 
 Autentifikacija zahteva (API sloj → Auth.verify_access):
   1. Bearer token iz zaglavlja Authorization; potpis i istek (bez baze)
-     → istekao: 401 token_expired
+     → neispravan format, potpis ili nepoznat kid: 401 token_invalid (isti javni opis)
+     → ispravno potpisan, ali istekao: 401 token_expired
   2. SELECT revoked_at, expires_at FROM auth.session WHERE id = :sid   (PK upit)
      → opozvana ili istekla: 401 token_revoked
   3. account_id i sid idu u kontekst zahteva
@@ -985,7 +999,8 @@ Obnova: POST /auth/refresh   (bez tela; token iz kolačića)
   UPDATE auth.session
      SET refresh_token_hash = :novi, expires_at = now + 7d
    WHERE refresh_token_hash = :stari AND revoked_at IS NULL AND expires_at > now()
-  → 1 red: nov access token + nov kolačić
+  → 1 red: nov access token + novi refresh_token sa istim atributima;
+    kolačić i sesija ističu sedam dana od ove uspešne rotacije
   → 0 redova: 401 token_revoked (i za sesiju prethodno opozvanu blokadom naloga)
   Klijent obnavlja serijski (jedna obnova u toku po uređaju).
 
@@ -1001,6 +1016,8 @@ Opoziv:
 #### Ograničenje brzine prijave
 
 Posle 5 neuspeha po nalogu u 10 min ili 100 po IP adresi u 10 min → 429. Prag po IP-u je visok jer cela škola može biti iza jedne NAT adrese (Network Address Translation, deljena javna adresa). Brojači su u memoriji; restart ih briše (nema trajne zaključanosti naloga).
+
+U kliznom prozoru od 10 minuta broji se samo `401 invalid_credentials`. Ključ adrese je isti za poznate i nepoznate naloge. Uspešna prijava ne briše prethodne neuspehe. Peti neuspeh po adresi (stoti po IP-u) vraća 401, a sledeći zahtev unutar prozora vraća 429 pre provere lozinke. Odbijeni zahtev ne produžava zabranu. `retry_after` je pozitivan ceo broj sekundi, zaokružen naviše, do isteka poslednjeg ograničenja koje još blokira prijavu.
 
 #### Users
 
@@ -1590,7 +1607,7 @@ Tri sloja: unutrašnji API-ji modula (pozivi u procesu), događaji (§5.7) i spo
 ```
 Auth
   verify_access(token) → {account_id, sid}       // potpis + istek + opoziv (PK upit)
-                                                  //   greške: TokenExpired, TokenRevoked
+                                                  //   greške: TokenInvalid, TokenExpired, TokenRevoked
   check_session(account_id, sid) → važi | TokenRevoked   // bez zaključavanja; za WS
   lock_session_for_write(account_id, sid) → važi | TokenRevoked   // u transakciji upisa (§7.2)
   revoke_sessions(account_id)                     // blokada naloga
@@ -1641,8 +1658,8 @@ Ko koga sme da zove: §4.3. Dve rute spaja API sloj, jer vlasnici podataka ne sm
 
 | Modul | Metoda i putanja | Svrha | Dozvola |
 |---|---|---|---|
-| Auth | `POST /auth/register` | nalog + profil | — |
-| | `POST /auth/login` | access token + kolačić | — |
+| Auth | `POST /auth/register` | 201, prazno telo, bez prijave | — |
+| | `POST /auth/login` | 200, telo `{"access_token": "…"}` i kolačić `refresh_token` | — |
 | | `POST /auth/refresh` | obnova (kolačić) | — |
 | | `POST /auth/logout` | opoziv tekuće sesije | prijavljen |
 | | `GET /auth/sessions` | moji uređaji | prijavljen |
@@ -1745,7 +1762,7 @@ Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pre
 | Greška modula | HTTP |
 |---|---|
 | `Invalid` (format) | 400 |
-| `TokenExpired`, `TokenRevoked`, `InvalidCredentials` | 401 |
+| `TokenInvalid`, `TokenExpired`, `TokenRevoked`, `InvalidCredentials` | 401 |
 | `Forbidden`, `AccountDisabled` | 403 |
 | `NotFound` | 404 |
 | `Conflict` | 409 |
@@ -1762,9 +1779,10 @@ Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pre
 | Status | `code` | Uslov | Modul |
 |---|---|---|---|
 | 400 | `invalid_id` | id nije ispravan UUID | svi |
-| 400 | `invalid_request` | neispravan JSON ili nedostaje obavezno polje | svi |
+| 400 | `invalid_request` | neispravan JSON, nedostaje obavezno polje, pogrešan tip ili vrednost polja van pravila iz §7.1 | svi |
 | 401 | `unauthenticated` | nema `Authorization` zaglavlja | API sloj |
 | 401 | `invalid_credentials` | pogrešna lozinka ili nepoznat email (ista poruka i vreme) | Auth |
+| 401 | `token_invalid` | neispravan format ili potpis pristupnog tokena, ili nepoznat `kid`; isti javni opis | Auth |
 | 401 | `token_expired` | istekao access token → klijent obnavlja | Auth |
 | 401 | `token_revoked` | sesija je istekla ili je opozvana (uključujući opoziv pri blokadi naloga), ili je refresh token nepoznat | Auth |
 | 403 | `account_disabled` | samo pri prijavi blokiranog naloga sa ispravnim kredencijalima | Auth |
@@ -1791,7 +1809,7 @@ Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pre
 | 422 | `message_empty` | ni teksta ni priloga | Message |
 | 422 | `attachment_invalid` | prilog ne postoji, druga zajednica ili nema `files.read` (`resource_id`) | Message |
 | 422 | `read_seq_invalid` | `seq` oznake pročitanog je negativan ili veći od poslednje poruke kanala (`last_seq`) | Message |
-| 429 | `rate_limited` | ograničenje brzine (`retry_after`) | Auth, Message |
+| 429 | `rate_limited` | ograničenje brzine (`retry_after`; za prijavu u sekundama prema §7.1) | Auth, Message |
 | 500 | `internal_error` | neočekivana greška | svi |
 | 503 | `database_unavailable` | baza nedostupna ili istek čekanja na konekciju | svi |
 | 503 | `storage_unavailable` | skladište fajlova nedostupno | File |
@@ -1826,13 +1844,14 @@ Rastući razmak (predlog): 1 s, 2 s, 4 s… do 30 s, sa slučajnim odstupanjem �
 | Situacija | Ponašanje |
 |---|---|
 | Server nedostupan (nema odgovora) | traka „Nema veze sa serverom. Pokušavam ponovo…"; zahtevi za čitanje se ponavljaju; slanje poruke ostaje u redu sa istim `client_id` |
+| 401 `token_invalid` | bez automatske obnove ili ponavljanja zahteva |
 | 401 `token_expired` | jedna obnova (`/auth/refresh`), zatim ponovo isti zahtev |
 | 401 `token_revoked` ili neuspela obnova | brisanje stanja, stranica za prijavu |
 | 403 `forbidden` | poruka „Nemate pristup"; ako je zajednica nestala iz liste, osvežiti listu zajednica |
 | 404 | poruka iz `detail` umesto sadržaja; ukloniti stavku iz lokalnog stanja |
 | 409, 410, 413, 422 | poruka iz `detail` uz polje na koje se odnosi |
 | 422 `read_seq_invalid` | bez poruke korisniku; ponovo učitati poslednju stranu kanala i poslati najveći `seq` sa nje, a ako je strana prazna, ne slati ništa; najviše jedan ponovni pokušaj (§7.3) |
-| 429 | poruka i ponovni pokušaj posle `retry_after` |
+| 429 | poruka i ponovni pokušaj posle `retry_after` (pri prijavi u sekundama, §7.1) |
 | 500, 503 | poruka „Privremena greška. Pokušajte ponovo."; čitanja se ponavljaju sa rastućim razmakom |
 | WS prekid | indikator „Veza uživo je prekinuta. Povezujem se ponovo…" i postupak iz §9.4 |
 | WS `resync` | nadoknada po `seq` za sve pretplaćene kanale |
@@ -1847,6 +1866,7 @@ Rastući razmak (predlog): 1 s, 2 s, 4 s… do 30 s, sa slučajnim odstupanjem �
 | Pogrešni kredencijali | `POST /auth/login` sa pogrešnom lozinkom blokiranog naloga ili nepoznatim emailom | 401 `invalid_credentials` | ista poruka o neispravnim kredencijalima |
 | Prijava blokiranog naloga | `POST /auth/login` sa ispravnim emailom i lozinkom blokiranog naloga | 403 `account_disabled` | prikazuje poruku o blokadi na stranici za prijavu |
 | Obnova posle blokade naloga | prijaviti se dok je nalog aktivan, blokirati nalog, zatim pozvati `POST /auth/refresh` sa sačuvanim kolačićem opozvane sesije | 401 `token_revoked` | briše stanje sesije i vraća korisnika na prijavu |
+| Neispravan token | nečitljiv token, nepoznat ključ ili neispravan potpis čak i uz prošli `exp` | 401 `token_invalid`, pre čitanja sesije | bez zahteva za obnovu |
 | Istekao token | prošlo 15 min | 401 `token_expired` | obnova i ponovljen zahtev, bez vidljive greške |
 | Opozvana sesija | „ubij sesiju" na drugom uređaju | 401 `token_revoked`; WS 4006 | prijava, bez ponovnog povezivanja |
 | Ne-član | tuđa zajednica | 403 `forbidden` | „Nemate pristup" |
@@ -2110,6 +2130,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 56 | Referentna implementacija je `S3BlobStore` nad RustFS-om; zamenjuje izbor Garage-a iz odluke 11. Ugovor U1–U9 i tokovi iz §7.4 ostaju obavezni. | probni projekat [s3-prokol-primer](https://github.com/DSRM-Sekcija-RAF/s3-prokol-primer) daje osnovu za direktan prenos; pokrivenost celog ugovora proverava se tokom implementacije | Garage i druga S3-kompatibilna skladišta, uz iste ugovorne provere |
 | 57 | Posle odbijene finalizacije slušalac `upload.completed` čisti kopiju `files/<sha256>` samo ako nema referenci, pod bravom reda `blob`. Događaj nosi `expected_sha256` i `expected_size`; nezavršen zapis događaja omogućava ponavljanje i kada red `upload` više ne postoji (§7.4). | kopija pre transakcije ne ostaje trajno bez zapisa za čišćenje; drugi resurs sa istim sadržajem se čuva | bezuslovno brisanje ključa; čišćenje samo `staging/` i `verify/` |
 | 58 | Usvojeno 3. decembra 2026. Za blokiran nalog `POST /auth/login` vraća `403 account_disabled` tek posle provere ispravnih kredencijala. Obnova prethodno opozvane sesije preko `POST /auth/refresh` vraća `401 token_revoked` i kada je sesija opozvana blokadom naloga (§7.1, §9.3, §9.6). | Provera lozinke pre provere statusa sprečava otkrivanje blokade pri pogrešnim kredencijalima. Blokada opoziva sve sesije naloga, pa za obnovu važi pravilo opoziva iz odluke 42. | Zamenjeno je ranije pravilo iz §9.3 po kojem je i obnova sesije blokiranog naloga vraćala `403 account_disabled`. |
+| 61 | Usvojeno 10. decembra 2026 (T06, #22). Registracija i prijava su odvojene. §7.1 definiše validaciju (uključujući NFC lozinke), brojanje neuspeha i format i rok kolačića. REST razlikuje neispravan pristupni token od isteklog (§8.1–8.2, §9.2–9.6). | T06, T07 i klijent dele ponašanje koje mogu nezavisno da testiraju. NFC omogućava prijavu kada dva uređaja različito kodiraju isto slovo. | Automatska prijava pri registraciji, poređenje lozinki po izvornom Unicode zapisu i obnova sesije pri svakom odgovoru 401. |
 
 ---
 

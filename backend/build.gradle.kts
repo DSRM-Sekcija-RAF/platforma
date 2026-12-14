@@ -1,3 +1,5 @@
+import java.time.LocalDate
+
 plugins {
   kotlin("jvm") version "2.3.21"
   kotlin("plugin.spring") version "2.3.21"
@@ -28,6 +30,7 @@ dependencies {
   implementation("org.springframework.boot:spring-boot-starter-webmvc")
   implementation("org.flywaydb:flyway-database-postgresql")
   implementation("org.jetbrains.kotlin:kotlin-reflect")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
   implementation("org.springframework.modulith:spring-modulith-starter-core")
   implementation("tools.jackson.module:jackson-module-kotlin")
   developmentOnly("org.springframework.boot:spring-boot-docker-compose")
@@ -38,7 +41,10 @@ dependencies {
   testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
   testImplementation("org.springframework.boot:spring-boot-testcontainers")
   testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+  testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test")
   testImplementation("org.springframework.modulith:spring-modulith-starter-test")
+  // Arhitektonska pravila (T03); ista verzija koju donosi Spring Modulith 2.1.1.
+  testImplementation("com.tngtech.archunit:archunit:1.4.2")
   testImplementation("org.testcontainers:testcontainers-junit-jupiter")
   testImplementation("org.testcontainers:testcontainers-postgresql")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -58,4 +64,8 @@ kotlin {
 
 tasks.withType<Test> {
   useJUnitPlatform()
+  // Arhitektonske provere čitaju izuzetke i porede njihov rok sa današnjim datumom (MVP_arhitektura §10.1).
+  // Zato izmena fajla ili novi dan ponovo pokreću testove umesto da Gradle prijavi stari rezultat.
+  inputs.file("arch/allowlist.txt")
+  inputs.property("datumZaRokIzuzetaka", LocalDate.now().toString())
 }

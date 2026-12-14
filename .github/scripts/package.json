@@ -1,0 +1,15 @@
+{
+  "name": "ci-skripte",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Pomoćne skripte CI-ja (.github/workflows/ci.yml); workflow se čita pravim YAML parserom.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test provere.test.mjs"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}

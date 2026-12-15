@@ -33,6 +33,7 @@ React + TypeScript, Vite (dev/build), Vitest + React Testing Library (testovi).
 | `src/settings.ts` | čitanje/upis teme i jezika u `localStorage` (§3.1 — čuva se u pregledaču, ne u bazi) |
 | `src/labels.ts` | mini rečnik natpisa sr/en |
 | [`src/members/`](src/members/) | T15a prikazuje članove, uloge, prisustvo i dozvoljene radnje. Testovi koriste kontrolisane odgovore i pokreću se sa `npm test -- src/members`. T15 povezuje ekran sa stvarnim API-jem i promenama prisustva. |
+| [`src/materials/`](src/materials/) | [T25a](../docs/tiketi/T25a.md) prikazuje koren i podfoldere i predaje izabrani `resource_id`. Komponentne provere sa kontrolisanim čitanjima pokreće `npm test -- src/materials`. T25 povezuje komponentu sa API-jem i razgovorom. |
 | `src/App.module.css` | minimalna vizuelna primena teme — `data-theme` je na `<html>`, pa se atribut u modulu spominje kroz `:global()`; `color-scheme` uvlači scrollbar i native kontrole u temu — odluka 60 u [dnevniku odluka](../docs/odluke.md) |
 | `src/global.css` | podrazumevane vrednosti elemenata dokumenta (trenutno samo `body { margin: 0 }`) — bez klasa, da odluka 60 o CSS modulima ostane netaknuta |
 | `src/*.test.ts`, `src/*.test.tsx` | testovi stoje uz kod koji proveravaju; `npm test` ih pokreće sve |

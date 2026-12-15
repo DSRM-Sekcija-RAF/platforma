@@ -32,6 +32,12 @@ dependencies {
   implementation("org.jetbrains.kotlin:kotlin-reflect")
   implementation("org.springframework.modulith:spring-modulith-starter-core")
   implementation("tools.jackson.module:jackson-module-kotlin")
+  // T06 (D1): Argon2id za heš lozinki (§7.1, odluka 29 — bcrypt odbijen) i JWT HS256 sa kid zaglavljem (§7.1, odluka 27).
+  implementation("org.springframework.security:spring-security-crypto")
+  implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+  implementation("io.jsonwebtoken:jjwt-api:0.13.0")
+  runtimeOnly("io.jsonwebtoken:jjwt-impl:0.13.0")
+  runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.13.0")
   developmentOnly("org.springframework.boot:spring-boot-docker-compose")
   runtimeOnly("org.postgresql:postgresql")
   testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")

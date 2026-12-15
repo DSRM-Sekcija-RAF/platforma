@@ -402,18 +402,56 @@ class ConnectionSenderTest {
   }
 
   @Test
-  fun `S16 konkurentni proizvodjaci ne prelaze kapacitet i zatvaraju jednom`() = runTest {
-    val reasons = ConcurrentLinkedQueue<ConnectionState.Terminal>()
-    val sender = ConnectionSender<Int>(
-      backgroundScope, TestTimeSource(), capacity = 2, onPing = {}, onFinish = reasons::add,
-    ) {}
-    sender.lifecycle.authReceived()
-    sender.lifecycle.authAccepted()
-    val results = simultaneously(8) { sender.trySend(it) }
+  fun `S16d otvoren bafer bez potrosaca prihvata tacno dva od osam konkurentnih upisa`() {
+    val buffer = OutboundBuffer<Int>(2)
+    try {
+      val results = simultaneously(8) { buffer.trySend(it) }
+
+      assertThat(results.count { it.isSuccess }).isEqualTo(2)
+      assertThat(results.count { it.isFailure && !it.isClosed }).isEqualTo(6)
+    } finally {
+      buffer.cancel()
+    }
+  }
+
+  @Test
+  fun `S16a oba upisa uspevaju i veza ostaje aktivna do prelivanja`() = runTest {
+    val connection = SlowConnection(backgroundScope)
+
+    val results = simultaneously(2) { connection.sender.trySend(it) }
+
+    assertThat(results).containsExactly(true, true)
+    assertThat(connection.sender.lifecycle.state).isEqualTo(ConnectionState.Active)
+    assertThat(connection.reasons).isEmpty()
+    assertThat(connection.started).isEmpty()
+  }
+
+  @Test
+  fun `S16b sest konkurentnih upisa u pun bafer zatvara vezu jednom kodom 4007`() = runTest {
+    val connection = SlowConnection(backgroundScope)
+    // Obe ponude moraju da se završe pre druge faze. Potrošač još ne dobija kontrolu.
+    assertThat(simultaneously(2) { connection.sender.trySend(it) }).containsExactly(true, true)
+    assertThat(connection.sender.lifecycle.state).isEqualTo(ConnectionState.Active)
+    assertThat(connection.reasons).isEmpty()
+
+    val results = simultaneously(6) { connection.sender.trySend(it + 2) }
     runCurrent()
-    assertThat(results.count { it }).isEqualTo(2)
-    assertThat(reasons).containsExactly(ConnectionState.Closed(4007))
-    assertThat(sender.trySend(9)).isFalse()
+
+    assertThat(results).hasSize(6).containsOnly(false)
+    connection.assertClosedWithoutDelivery()
+  }
+
+  @Test
+  fun `S16c konkurentni proizvodjaci ne prelaze kapacitet i zatvaraju jednom`() = runTest {
+    val connection = SlowConnection(backgroundScope)
+
+    val results = simultaneously(8) { connection.sender.trySend(it) }
+    runCurrent()
+
+    // Za razliku od S16b, otkazivanje može da prekine upis u već rezervisano mesto.
+    assertThat(results).hasSize(8)
+    assertThat(results.count { it }).isLessThanOrEqualTo(2)
+    connection.assertClosedWithoutDelivery()
   }
 
   @Test
@@ -532,6 +570,26 @@ class ConnectionSenderTest {
     assertThat(result.isFailure).isTrue()
     assertThat(result.isClosed).isFalse()
     buffer.cancel()
+  }
+
+  private class SlowConnection(scope: CoroutineScope) {
+    val reasons = ConcurrentLinkedQueue<ConnectionState.Terminal>()
+    val started = mutableListOf<Int>()
+    val sender = ConnectionSender<Int>(
+      scope, TestTimeSource(), capacity = 2, onPing = {}, onFinish = reasons::add,
+    ) { started.add(it) }
+
+    init {
+      sender.lifecycle.authReceived()
+      sender.lifecycle.authAccepted()
+    }
+
+    fun assertClosedWithoutDelivery() {
+      assertThat(sender.lifecycle.state).isEqualTo(ConnectionState.Closed(4007))
+      assertThat(sender.trySend(9)).isFalse()
+      assertThat(reasons).containsExactly(ConnectionState.Closed(4007))
+      assertThat(started).isEmpty()
+    }
   }
 
   // Rok služi samo kao zaštita od zaglavljivanja testa. Sat veze se ne pomera.

@@ -206,6 +206,7 @@ class ProveraPristupaTest(
       // spoljna veza menja isti red dok je naša transakcija još otvorena: kad bi check_session
       // držao FOR UPDATE, ovaj UPDATE bi čekao bravu (tako to radi lock_session_for_write, T7)
       DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+        conn.autoCommit = false
         conn.createStatement().use { st ->
           st.execute("set local lock_timeout = '1500ms'")
           val menjano = st.executeUpdate("update auth.session set expires_at = now() + interval '1 day' where id = '$sid'")
@@ -227,6 +228,7 @@ class ProveraPristupaTest(
     transakcija.executeWithoutResult { status ->
       assertThatCode { auth.lockSessionForWrite(n, sid) }.doesNotThrowAnyException()
       DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+        conn.autoCommit = false
         conn.createStatement().use { st ->
           st.execute("set local lock_timeout = '1000ms'")
           bravaDrzi = runCatching {

@@ -126,7 +126,7 @@ class PrijavaTest(
       .isTrue()
     assertThat(red["revoked_at"]).describedAs("nova sesija važi").isNull()
 
-    val rok = Duration.between(Instant.now(), (red["expires_at"] as java.time.OffsetDateTime).toInstant()).seconds
+    val rok = Duration.between(Instant.now(), (red["expires_at"] as java.sql.Timestamp).toInstant()).seconds
     assertThat(rok).describedAs("sesija: 7 dana (§6.3)").isBetween(6L * 24 * 3600, 7L * 24 * 3600 + 120)
     assertThat(maxAge).describedAs("kolačić ističe ISTOVREMENO sa sesijom (§7.1 korak 5)")
       .isBetween(rok - 120, rok + 120)

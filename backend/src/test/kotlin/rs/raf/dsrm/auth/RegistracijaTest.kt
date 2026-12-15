@@ -54,7 +54,7 @@ class RegistracijaTest(
     val nalog = jdbc.queryForMap(
       "select id, status, password_hash from auth.account where lower(email) = ?", email.lowercase(),
     )
-    val id = java.util.UUID.fromString(nalog["id"] as String)
+    val id = nalog["id"] as java.util.UUID
     assertThat(nalog["status"]).describedAs("nalog startuje kao aktivan").isEqualTo("active")
     assertThat(nalog["password_hash"] as String)
       .describedAs("u bazi je Argon2id heš, ne lozinka")
@@ -116,10 +116,10 @@ class RegistracijaTest(
 
     val email = emailec("r4")
     jdbc.execute("""
-      create temporary function r4_baci_profil() returns trigger language plpgsql as ${'$'}${'$'}
+      create or replace function r4_baci_profil() returns trigger language plpgsql as ${'$'}${'$'}
       begin raise exception 'T06 R4: inekcija kvara users.profile'; end ${'$'}${'$'}
     """.trimIndent())
-    jdbc.execute("create temporary trigger r4_kvar_profile before insert on users.profile for each row execute function r4_baci_profil()")
+    jdbc.execute("create trigger r4_kvar_profile before insert on users.profile for each row execute function r4_baci_profil()")
     try {
       val odgovor = register(port, email, lozinka15(), "Neće profil")
       assertThat(odgovor.status).describedAs("telo=%s", odgovor.telo).isEqualTo(500)

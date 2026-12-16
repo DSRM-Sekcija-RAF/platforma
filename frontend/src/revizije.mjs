@@ -24,12 +24,22 @@ export function primiIzmenu(poruka, okvir) {
         body: pristigla.body,
         deleted: pristigla.deleted ?? false,
         revision: pristigla.revision ?? 0,
+        prilozi: pristigla.attachments ?? [],
       };
     }
     // Poznata poruka: snimak/posted primeniti samo uz veću reviziju.
     const revizija = pristigla.revision ?? 0;
     if (revizija <= poruka.revision) return poruka;
-    return { ...poruka, body: pristigla.body, deleted: false, revision: revizija };
+    const obrisana = pristigla.deleted ?? false;
+    // Obrisan snimak: §7.3 — sadržaj i prilozi se uklanjaju bezuslovno,
+    // klijent ne sme da veruje sadržaju obrisanog snimka.
+    return {
+      ...poruka,
+      body: obrisana ? '' : pristigla.body,
+      deleted: obrisana,
+      revision: revizija,
+      prilozi: obrisana ? [] : (pristigla.attachments ?? []),
+    };
   }
 
   if (okvir.type === 'message.edited') {

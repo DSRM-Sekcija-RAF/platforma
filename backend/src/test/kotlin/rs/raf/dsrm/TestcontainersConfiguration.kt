@@ -29,6 +29,10 @@ class TestcontainersConfiguration {
     /**
      * Pravi korisnika baze `modul_<šema>` koji sme samo da čita i piše tabele jedne šeme (MVP_arhitektura §10.1,
      * „Modul samo u svojoj šemi”). Poziva se posle migracija: prava dobija na tabele i sekvence koje tada postoje.
+     *
+     * Uz to dobija prava na jednu tabelu iz `platform`, `platform.event_publication` (T04, §5.2): registar
+     * događaja pri startu čita tu tabelu, a pri objavi upisuje red istom vezom, u transakciji modula.
+     * Ostale tabele u `platform` i tuđe šeme ostaju odbijene.
      */
     fun korisnikSamoZaSemu(postgres: PostgreSQLContainer, sema: String): Kredencijali {
       require(sema.matches(Regex("[a-z]+"))) { "ime šeme: samo mala slova, dobijeno \"$sema\"" }
@@ -39,6 +43,10 @@ class TestcontainersConfiguration {
           naredba.execute("GRANT USAGE ON SCHEMA $sema TO ${kredencijali.korisnik}")
           naredba.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA $sema TO ${kredencijali.korisnik}")
           naredba.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA $sema TO ${kredencijali.korisnik}")
+          naredba.execute("GRANT USAGE ON SCHEMA platform TO ${kredencijali.korisnik}")
+          naredba.execute(
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON platform.event_publication TO ${kredencijali.korisnik}",
+          )
         }
       }
       return kredencijali

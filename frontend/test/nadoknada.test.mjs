@@ -504,8 +504,8 @@ test('S13 · učitavanje starije istorije spaja stranu i gasi dalju istoriju', a
     { url: '/channels/C/messages', parametri: { before_seq: 10, limit: 50 } },
   ], 'before_seq je najstariji lokalno učitani seq, limit=50');
   const kanal = stanje.kanali.C;
-  assert.equal(kanal.poruke.length, 25, 'spojeno 8..30 bez duplikata seq=10');
-  assert.deepEqual(seqeviSortirano(kanal), Array.from({ length: 25 }, (_, i) => i + 8));
+  assert.equal(kanal.poruke.length, 23, 'spojeno 8..30 bez duplikata seq=10');
+  assert.deepEqual(seqeviSortirano(kanal), Array.from({ length: 23 }, (_, i) => i + 8));
   assert.equal(kanal.imaJosIstorije, false, 'odgovor kraći od limita: više nema istorije');
   assert.equal(kanal.lastSeq, 30, 'povlačenje istorije ne dira lastSeq');
 });

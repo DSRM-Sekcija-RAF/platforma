@@ -123,7 +123,19 @@ object PravilaZavisnosti {
       )
     }
 
-    return listOf(samoModuli, uOsnovi, samoAplikacijaUOsnovi, osnovaBezModula) + samoSvojInternal + samoPrijem + DOZVOLJENO.map { (izvor, dozvoljeni) ->
+    // Uska tačka §8.1: Users.createProfile sme zvati samo Auth (§4.3, issue #17).
+    // Tabela §4.3 dozvoljava api → users (za get_profiles), pa bez ovog pravila API sloj sme zvati createProfile.
+    val createProfileSamoAuth = noClasses().that().resideOutsideOfPackage("$osnova.auth..")
+      .should().accessTargetWhere(
+        DescribedPredicate.describe<JavaAccess<*>>("poziva ${osnova}.users.Users.createProfile") { pristup ->
+          (pristup is JavaMethodCall || pristup is JavaMethodReference) &&
+            pristup.targetOwner.name == "$osnova.users.Users" && pristup.name == "createProfile"
+        },
+      )
+      .`as`("Users.createProfile sme zvati samo Auth (§8.1, §4.3; uska tačka issue #17)")
+      .allowEmptyShould(true)
+
+    return listOf(samoModuli, uOsnovi, samoAplikacijaUOsnovi, osnovaBezModula, createProfileSamoAuth) + samoSvojInternal + samoPrijem + DOZVOLJENO.map { (izvor, dozvoljeni) ->
       val izuzetiCiljevi = izuzeci.filter { it.first == izvor }.map { it.second }.toSet()
       val zabranjeni = DOZVOLJENO.keys - izvor - dozvoljeni - izuzetiCiljevi
       val dogadjaji = DOGADJAJI[izvor].orEmpty()

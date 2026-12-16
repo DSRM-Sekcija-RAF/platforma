@@ -16,6 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate
 import rs.raf.dsrm.RegistarDogadjaja
 import rs.raf.dsrm.TestcontainersConfiguration
 import rs.raf.dsrm.guild.Guild
+import rs.raf.dsrm.guild.GuildPage
+import rs.raf.dsrm.guild.GuildSummary
 import rs.raf.dsrm.guild.Permission
 import rs.raf.primeri.guild.PotvrdaKanala
 import java.sql.SQLException
@@ -63,6 +65,8 @@ class GuildAccessTest {
     assertThat(potvrda.kanali).containsExactly(created.channelId)
     assertThat(jdbc.queryForMap("select * from guild.guild where id = ?", created.guildId))
       .containsEntry("owner_id", owner).containsEntry("name", "Sekcija")
+    assertThat(guild.list(owner, before = null, limit = 20))
+      .isEqualTo(GuildPage(listOf(GuildSummary(created.guildId, "Sekcija")), nextBefore = null))
     assertThat(guild.resolve(owner, created.guildId, Permission.READ)).isTrue()
     assertThat(tx.execute { guild.resolveForWrite(owner, created.guildId, Permission.CHANNEL_CREATE) }).isTrue()
   }

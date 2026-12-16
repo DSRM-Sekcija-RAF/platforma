@@ -11,6 +11,8 @@ import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.SingleConnectionDataSource
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.IllegalTransactionStateException
 import org.springframework.transaction.support.TransactionTemplate
 import rs.raf.dsrm.RegistarDogadjaja
@@ -26,6 +28,7 @@ import kotlin.test.assertFailsWith
 
 @SpringBootTest(properties = ["spring.task.execution.pool.core-size=1", "spring.task.execution.pool.max-size=1"])
 @Import(TestcontainersConfiguration::class, PrijemKanala::class)
+@RecordApplicationEvents
 class GuildEventTest @Autowired constructor(
   private val guild: Guild,
   private val jdbc: JdbcTemplate,
@@ -80,6 +83,20 @@ class GuildEventTest @Autowired constructor(
     assertThat(objave(nova.channelId)).isEmpty()
     assertThat(prijem.primljeno).containsExactlyElementsOf(prijemi)
     assertThat(obradjeno().toSet()).isEqualTo(poslovi)
+  }
+
+  @Test
+  fun s4KreiranjeObjavljujeSamoDogadjajPocetnogKanala(@Autowired dogadjaji: ApplicationEvents) {
+    val nova = tx.execute {
+      dogadjaji.clear()
+      val kreirana = guild.create(UUID.randomUUID(), "Sekcija")
+      // Registar prati samo događaje sa trajnim slušaocem. Ovde se broje sve objave tokom create.
+      assertThat(dogadjaji.stream(Any::class.java).toList())
+        .containsExactly(ChannelCreated(kreirana.guildId, kreirana.channelId, "opšte", 0))
+      kreirana
+    }
+    RegistarDogadjaja.sacekajDaNestanu(jdbc)
+    assertThat(obradjeno()).contains(nova.channelId)
   }
 
   private fun sacekajObradu() {

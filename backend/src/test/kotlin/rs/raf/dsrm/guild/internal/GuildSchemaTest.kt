@@ -31,6 +31,7 @@ class GuildSchemaTest {
       assertThat(flyway.migrate().migrationsExecuted).isZero()
       if (saV9) assertThat(jdbc.queryForMap("select * from users.profile")).isEqualTo(profil)
       proveriKljuceve(jdbc)
+      proveriObavezneKolone(jdbc)
 
       val id = UUID.randomUUID()
       val user = UUID.randomUUID()
@@ -81,6 +82,22 @@ class GuildSchemaTest {
       odbijeno("23505") { dodeli(user, domaca) }
       assertThat(dodele()).isEqualTo(upisano)
     }
+  }
+
+  private fun proveriObavezneKolone(jdbc: JdbcTemplate) {
+    val obavezne = jdbc.queryForList(
+      """select table_name || '.' || column_name from information_schema.columns
+         where table_schema = 'guild' and is_nullable = 'NO'""",
+      String::class.java,
+    )
+    assertThat(obavezne).contains(
+      "guild.id", "guild.name", "guild.owner_id", "guild.created_at", "guild.updated_at",
+      "member.guild_id", "member.user_id", "member.status", "member.joined_at", "member.created_at", "member.updated_at",
+      "role.id", "role.guild_id", "role.name", "role.permissions", "role.is_default", "role.created_at",
+      "member_role.guild_id", "member_role.user_id", "member_role.role_id", "member_role.created_at",
+      "channel.id", "channel.guild_id", "channel.type", "channel.name", "channel.position",
+      "channel.created_at", "channel.updated_at",
+    )
   }
 
   private fun proveriKljuceve(jdbc: JdbcTemplate) {

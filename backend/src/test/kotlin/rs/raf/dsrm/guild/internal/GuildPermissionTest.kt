@@ -99,6 +99,23 @@ class GuildPermissionTest @Autowired constructor(
   }
 
   @Test
+  fun s8ProveraZaUpisNeZakljucavaDrugaClanstva() {
+    val a = zajednica()
+    val b = zajednica()
+    val vlasnik = jdbc.queryForObject("select owner_id from guild.guild where id = ?", UUID::class.java, a)
+    tx.executeWithoutResult {
+      assertThat(guild.resolveForWrite(user, a, Permission.CHANNEL_CREATE)).isTrue()
+      jdbc.dataSource!!.connection.use { veza ->
+        val druga = JdbcTemplate(SingleConnectionDataSource(veza, true))
+        val zakljucaj = "select * from guild.member where guild_id = ? and user_id = ? for update nowait"
+        // Isti korisnik u B i drugi korisnik u A moraju biti slobodni za nezavisnu izmenu.
+        druga.queryForMap(zakljucaj, b, user)
+        druga.queryForMap(zakljucaj, a, vlasnik)
+      }
+    }
+  }
+
+  @Test
   fun s8DveProvereZaUpisMoguIstovremeno() {
     val id = zajednica()
     Executors.newSingleThreadExecutor().use { izvrsilac ->

@@ -75,6 +75,23 @@ Gradle preskače testove (`Task :test UP-TO-DATE`) ako se ništa nije promenilo 
 
 Isti testovi rade u CI-ju, u poslu `backend` ([automatske provere](../docs/automatske-provere.md)).
 
+## Zajednice i dozvole (T08)
+
+Provere [#25](https://github.com/DSRM-Sekcija-RAF/platforma/issues/25) su deo `./gradlew test`. Za Guild i njegove HTTP rute pokreni iz `backend/` uz Docker
+
+```sh
+./gradlew test --rerun --tests 'rs.raf.dsrm.guild.*' --tests 'rs.raf.dsrm.api.GuildApiTest'
+```
+
+Obe rute zahtevaju `Authorization: Bearer <access_token>`. Oblik odgovora na ovoj grani prati [predlog u #25](https://github.com/DSRM-Sekcija-RAF/platforma/issues/25#issuecomment-7778326880).
+
+- `POST /api/v1/guilds` prima `{"name":"Sekcija"}`. Vraća 201 sa `guild_id`, očišćenim `name` i `channel_id` kanala „opšte”. Naziv mora biti neprazan string posle uklanjanja okolnih razmaka. Vlasnik dolazi iz sesije.
+- `GET /api/v1/guilds?limit=20` vraća 200 sa nizom `items` (polja `guild_id` i `name`) i `next_before`. Lista obuhvata aktivna članstva, opadajuće po ID-ju zajednice. Dozvoljen je limit 1–100, podrazumevano 20. Za nastavak prosledi `next_before` kao `before`. Granični red se izostavlja. Vrednost `null` označava kraj liste.
+
+Za kreiranje API otvara transakciju i zaključava sesiju. `Guild.create` u istoj transakciji upisuje sedam redova u pet tabela iz V10 i objavljuje `ChannelCreated`. `GuildEventTest` proverava potvrdu i poništavanje zajedno sa registrom. `GuildAccessTest` izvršava kreiranje i provere dozvola kao `modul_guild`.
+
+Za čitanje koristi `Guild.resolve`. Za zaštićeni upis u transakciji pozivaoca prvo pozovi `Auth.lockSessionForWrite`, zatim `Guild.resolveForWrite` (§7.2). Pri odbijanju prekini upis. Promena uloge mora prethodno zaključati člana sa `FOR UPDATE`. Provera za upis drži `FOR SHARE` i čita uloge zasebnom naredbom kako bi videla promenu potvrđenu tokom čekanja. `GuildPermissionTest` i `GuildApiTest` proveravaju oba redosleda pomoću `pg_blocking_pids` u PostgreSQL-u.
+
 ## Arhitektonske provere
 
 Uvedene u T03 ([#17](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17)), prema [arhitekturi](../docs/MVP_arhitektura.md) §4.2–4.4, §6.9 i §10.1. Deo su `./gradlew test`; samo one: `./gradlew test --tests 'rs.raf.dsrm.arhitektura.*'`.

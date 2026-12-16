@@ -14,7 +14,8 @@ import rs.raf.dsrm.TestcontainersConfiguration
 
 /**
  * Modul samo u svojoj šemi (MVP_arhitektura §4.2 pravilo 2, §10.1): aplikacija radi sa korisnikom baze
- * koji ima prava samo na šemu `auth`. Svoju šemu čita i piše, a tuđu (`users`) baza odbija.
+ * koji ima prava samo na šemu `auth` i na tabelu događaja `platform.event_publication` (odluka 62).
+ * Svoju šemu čita i piše, a tuđu (`users`) baza odbija.
  * Kad nastane prvi modul, njegov `@ApplicationModuleTest` koristi iste pomoćne funkcije.
  */
 class PristupSemiTest {

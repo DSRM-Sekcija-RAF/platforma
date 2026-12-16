@@ -1,7 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** specifikacija dizajna MVP-a; ne opis implementiranog sistema.
-> **Ažurirano:** 10. decembra 2026. Važeće odluke i njihova obrazloženja su u §12; ograničenja MVP-a u §11.
+> **Ažurirano:** 15. decembra 2026. Važeće odluke i njihova obrazloženja su u §12; ograničenja MVP-a u §11.
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
 ## Sadržaj
@@ -360,7 +360,7 @@ Start aplikacije
   └─ svi nezavršeni redovi se ponovo isporučuju
 ```
 
-Stanja reda: `PUBLISHED` (upisan, čeka) → `PROCESSING` (slušalac radi; broj pokušaja se uvećava) → `COMPLETED` (u našoj konfiguraciji red se briše) ili `FAILED`.
+Stanja reda: `PUBLISHED` (upisan, čeka) → `PROCESSING` (slušalac radi) → `COMPLETED` (u našoj konfiguraciji red se briše) ili `FAILED`. Pri ponovnom slanju red je `RESUBMITTED` dok ga slušalac ne preuzme. Broj pokušaja je 1 već pri upisu i raste sa svakim ponovnim slanjem.
 
 `@ApplicationModuleListener` je `@TransactionalEventListener` koji se izvršava posle commit-a, asinhrono i u novoj transakciji. Zato:
 
@@ -373,7 +373,7 @@ Stanja reda: `PUBLISHED` (upisan, čeka) → `PROCESSING` (slušalac radi; broj 
 | Garancija | Kako se ostvaruje |
 |---|---|
 | **Događaj postoji ako i samo ako je promena commit-ovana** | red u `event_publication` je deo iste transakcije; rollback briše oba |
-| **Događaj se ne gubi pri padu** | nezavršen red ostaje u bazi; pri startu se ponovo isporučuje (`republish-outstanding-events-on-restart: true`) |
+| **Događaj se ne gubi pri padu** | nezavršen red ostaje u bazi; pri startu se ponovo isporučuje (`republish-outstanding-events-on-restart: true`). Pri startu, pre ponovnog slanja, redovi zaostali u stanju `RESUBMITTED` vraćaju se u `FAILED`, jer ih biblioteka inače preskače (§5.5) |
 | **Isporuka je „bar jednom"** | posledica gornjeg: slušalac može dobiti isti događaj dva puta |
 | **Slušaoci su idempotentni** | obavezno, ne opciono (vidi niže) |
 | **Pad jednog slušaoca ne utiče na druge** | jedan red po slušaocu; ponavlja se samo njegov |
@@ -422,14 +422,16 @@ spring:
           enabled: false            # tabelu pravi Flyway
       completion-mode: delete       # završeni redovi se brišu
       republish-outstanding-events-on-restart: true   # podrazumevano je false
-      registry-trigger-annotation: org.springframework.modulith.ApplicationModuleListener
+      registry-trigger-annotation: org.springframework.modulith.events.ApplicationModuleListener
 ```
 
 `republish-outstanding-events-on-restart` je bezbedan jer je instanca jedna; kod više instanci bi druga instanca mogla ponovo poslati događaj koji prva još obrađuje (§13).
 
+Pri startu, pre ponovnog slanja, redovi zaostali u stanju `RESUBMITTED` vraćaju se u `FAILED`, jer ih biblioteka inače preskače. Biblioteka pri startu svaki nezavršen red označi kao `RESUBMITTED`, a takve redove pri sledećem startu ne šalje ponovo; ako aplikacija stane pre nego što ih obradi, ostali bi neisporučeni. Korak radi Flyway skripta `afterMigrate__platform_resubmitted.sql` (`db/migration/platform`), koja se izvršava posle migracija, pre ponovnog slanja. Kao i ponovno slanje pri startu, bezbedan je samo dok je instanca jedna; kod više instanci (§13) uklanjaju se oba (odluka 62).
+
 ### 5.6. Pravila za kod
 
-1. **Trajni događaj se objavljuje samo unutar `@Transactional` metode.** Objava van transakcije ne upisuje red; provera u §10.1.
+1. **Trajni događaj se objavljuje samo unutar `@Transactional` metode.** Objava van transakcije upiše red, ali se slušalac ne poziva do restarta, i greške nema; provera u §10.1.
 2. Slušalac drugog modula je uvek `@ApplicationModuleListener`.
 3. Slušalac je idempotentan; test dvostruke isporuke je obavezan za svaki (§10.1).
 4. Slušalac ne blokira dugo i ne zove spoljne HTTP servise; jedini izuzetak su slušaoci File modula koji kroz `BlobStore` verifikuju otpremanje ili brišu objekat blob-a (§7.4).
@@ -1901,7 +1903,7 @@ Fitness funkcija je automatski test koji proverava da kod i dalje poštuje arhit
 | **Granice modula** | `ApplicationModules.of(App::class.java).verify()` (Spring Modulith): nema pristupa `internal` paketima drugih modula, nema ciklusa među modulima |
 | **Dozvoljene zavisnosti** | ArchUnit test prema tabeli iz §4.3 (npr. File ne zavisi od Message; Users nema nijednu izlaznu zavisnost; Guild ne zavisi od `app.realtime`) |
 | **Uske tačke poziva** | ArchUnit: `Users.create_profile` zove samo `app.auth`; `Realtime.filter_online` i `Guild.shares_guild` zove samo API sloj. Integracioni testovi: `GET /users/{id}` bez zajedničke zajednice → 403 `forbidden`; `GET /guilds/{g}/members`: prijavljen korisnik bez `read` u ciljnoj zajednici (uključujući nečlana i bivšeg člana) → `403 forbidden`, bez poziva `list_members` i `filter_online`; sa `read` i praznim skupom prisustva → 200 i svi `online = false` |
-| **Modul samo u svojoj šemi** | ArchUnit: repozitorijumi modula su samo u njegovom paketu; integracioni test pokreće modul (`@ApplicationModuleTest`) sa korisnikom baze koji ima prava samo na šemu modula |
+| **Modul samo u svojoj šemi** | ArchUnit: repozitorijumi modula su samo u njegovom paketu; integracioni test pokreće modul (`@ApplicationModuleTest`) sa korisnikom baze koji ima prava samo na šemu modula i na tabelu `platform.event_publication` (registar događaja je čita pri startu i upisuje u nju u transakciji modula, §5.2; odluka 62) |
 | **Nema FK između šema** | posle svih migracija upit nad katalogom (vidi niže) mora vratiti 0 redova |
 | **Objava događaja samo u transakciji** | test: svaki servis koji objavljuje trajni događaj je `@Transactional`; integracioni test za svaki tok proverava da je red u `platform.event_publication` nastao i nestao |
 | **Idempotentni slušaoci** | za svaki `@ApplicationModuleListener`: isti događaj isporučen 2× → stanje baze isto kao posle 1× |
@@ -2131,6 +2133,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 57 | Posle odbijene finalizacije slušalac `upload.completed` čisti kopiju `files/<sha256>` samo ako nema referenci, pod bravom reda `blob`. Događaj nosi `expected_sha256` i `expected_size`; nezavršen zapis događaja omogućava ponavljanje i kada red `upload` više ne postoji (§7.4). | kopija pre transakcije ne ostaje trajno bez zapisa za čišćenje; drugi resurs sa istim sadržajem se čuva | bezuslovno brisanje ključa; čišćenje samo `staging/` i `verify/` |
 | 58 | Usvojeno 3. decembra 2026. Za blokiran nalog `POST /auth/login` vraća `403 account_disabled` tek posle provere ispravnih kredencijala. Obnova prethodno opozvane sesije preko `POST /auth/refresh` vraća `401 token_revoked` i kada je sesija opozvana blokadom naloga (§7.1, §9.3, §9.6). | Provera lozinke pre provere statusa sprečava otkrivanje blokade pri pogrešnim kredencijalima. Blokada opoziva sve sesije naloga, pa za obnovu važi pravilo opoziva iz odluke 42. | Zamenjeno je ranije pravilo iz §9.3 po kojem je i obnova sesije blokiranog naloga vraćala `403 account_disabled`. |
 | 61 | Usvojeno 10. decembra 2026 (T06, #22). Registracija i prijava su odvojene. §7.1 definiše validaciju (uključujući NFC lozinke), brojanje neuspeha i format i rok kolačića. REST razlikuje neispravan pristupni token od isteklog (§8.1–8.2, §9.2–9.6). | T06, T07 i klijent dele ponašanje koje mogu nezavisno da testiraju. NFC omogućava prijavu kada dva uređaja različito kodiraju isto slovo. | Automatska prijava pri registraciji, poređenje lozinki po izvornom Unicode zapisu i obnova sesije pri svakom odgovoru 401. |
+| 62 | Usvojeno 15. decembra 2026 (T04, #18). Trajni događaji (§5.2–§5.6, §10.1): pri startu, pre ponovnog slanja, Flyway skripta `afterMigrate__platform_resubmitted.sql` vraća redove zaostale u `RESUBMITTED` u `FAILED`. Korisnik baze u testu modula ima, uz svoju šemu, i prava na tabelu `platform.event_publication`. Ispravljeni su ime anotacije u §5.5, opis objave van transakcije u §5.6 i broj pokušaja u §5.2. | Spring Modulith 2.1.1 pri startu preskače redove koji su već `RESUBMITTED`, pa bi zastoj tokom ponovnog slanja ostavio događaje neisporučenim, suprotno §5.3. Registar čita tabelu pri startu i upisuje red istom vezom kao modul (§5.2), pa korisnik samo za šemu modula ne može da pokrene aplikaciju. Ponašanje je provereno testovima `TrajnostDogadjajaTest` (S8–S10). | Nadzor zastarelih redova iz biblioteke (zakazani posao, suprotno odluci 10); posebna veza ka bazi za registar (događaj više ne bi bio u transakciji sa podatkom, §5.3); isključeno ponovno slanje u testovima pristupa (prva objava i dalje pada). Zamenjen je raniji tekst §10.1 po kojem korisnik u testu modula ima prava samo na šemu modula. |
 
 ---
 
@@ -2140,7 +2143,7 @@ Kompatibilnost je cilj, ali su izmene postojećeg modela i arhitekture dozvoljen
 
 | Funkcija ili potreba | Okidač | Šta se dodaje |
 |---|---|---|
-| Više instanci aplikacije | stress test pokazuje da jedna instanca ne pokriva korisnike, ili je potrebna dostupnost tokom izdanja | magistrala između instanci (Redis ili NATS; izbor merenjem), deljeno stanje za prisustvo i ograničenja, isključen `republish-on-restart` u korist koordinisanog ponovnog slanja, `platform.job` i `scheduler_lock` |
+| Više instanci aplikacije | stress test pokazuje da jedna instanca ne pokriva korisnike, ili je potrebna dostupnost tokom izdanja | magistrala između instanci (Redis ili NATS; izbor merenjem), deljeno stanje za prisustvo i ograničenja, isključen `republish-on-restart` u korist koordinisanog ponovnog slanja i uklonjen `afterMigrate__platform_resubmitted.sql` koji pri startu vraća `RESUBMITTED` u `FAILED` (§5.5, odluka 62), `platform.job` i `scheduler_lock` |
 | Metrike i alarmi | stvarni korisnici | Prometheus, Grafana, Alertmanager; alarmi po SLO-u iz §10.2 i za starost reda u `event_publication` |
 | Pouzdano ponovno slanje | neuspeli događaji u praksi | periodično ponovno slanje kroz `IncompleteEventPublications` |
 | Spring Modulith 2.2 | izlazak GA verzije | završetak događaja u transakciji slušaoca |

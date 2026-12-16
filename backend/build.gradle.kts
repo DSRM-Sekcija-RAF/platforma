@@ -32,6 +32,8 @@ dependencies {
   implementation("org.jetbrains.kotlin:kotlin-reflect")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
   implementation("org.springframework.modulith:spring-modulith-starter-core")
+  // Registar trajnih događaja (outbox) u tabeli platform.event_publication (MVP_arhitektura §5.2, T04).
+  implementation("org.springframework.modulith:spring-modulith-starter-jdbc")
   implementation("tools.jackson.module:jackson-module-kotlin")
   // T06 (D1): Argon2id za heš lozinki (§7.1, odluka 29 — bcrypt odbijen) i JWT HS256 sa kid zaglavljem (§7.1, odluka 27).
   implementation("org.springframework.security:spring-security-crypto")

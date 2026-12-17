@@ -120,3 +120,70 @@ test('duplikat message.posted ne dodaje drugi red u kanal', () => {
   assert.equal(kanal.poruke.length, 1, 'poznata poruka se ne dodaje ponovo');
   assert.equal(kanal.poruke[0].seq, 5);
 });
+
+// Scenario 5 (dogovoren u ispravci baga T16a): REST snimak brisanja nad
+// poznatom porukom — JAČA varijanta. Snimak rev 2 nosi deleted: true, ali
+// i dalje sadrži stari tekst: po ugovoru server briše sadržaj (§7.3), ali
+// klijent NE SME da veruje sadržaju obrisanog snimka — body i prilozi se
+// uklanjaju bezuslovno. Nadalje: duplikat WS message.deleted iste revizije
+// ne menja stanje; stariji snimak ni zakasnela izmena ne vraćaju poruku.
+test('REST snimak brisanja briše sadržaj i priloge, kasniji okviri ih ne vraćaju', () => {
+  // Početno stanje: živa poruka rev 0 sa tekstom i prilozima
+  let poruka = primiIzmenu(undefined, {
+    type: 'rest.snapshot',
+    message: {
+      id: 'm1',
+      seq: 1,
+      body: 'Zdravo',
+      deleted: false,
+      revision: 0,
+      attachments: [{ id: 'a1' }, { id: 'a2' }],
+    },
+  });
+  assert.equal(poruka.deleted, false);
+  assert.deepEqual(poruka.prilozi, [{ id: 'a1' }, { id: 'a2' }]);
+
+  // Radnja: REST snimak iste poruke, rev 2, deleted: true — jača varijanta:
+  // snimak i dalje nosi stari tekst (klijent ne sme da veruje sadržaju).
+  const preObrisanog = poruka;
+  poruka = primiIzmenu(poruka, {
+    type: 'rest.snapshot',
+    message: { id: 'm1', seq: 1, revision: 2, deleted: true, body: 'Zdravo' },
+  });
+  assert.equal(poruka.deleted, true, 'snimak deleted: true briše poruku');
+  assert.equal(poruka.revision, 2);
+  assert.equal(poruka.body, '', 'tekst obrisane poruke se uklanja bezuslovno');
+  assert.deepEqual(poruka.prilozi, [], 'prilozi obrisane poruke se uklanjaju bezuslovno');
+  assert.equal(preObrisanog.body, 'Zdravo', 'ulazni objekat ostaje netaknut');
+  assert.deepEqual(preObrisanog.prilozi, [{ id: 'a1' }, { id: 'a2' }]);
+
+  // Duplikat WS message.deleted iste revizije (2 <= 2) — ništa ne menja
+  const preDuplikat = poruka;
+  poruka = primiIzmenu(poruka, {
+    type: 'message.deleted',
+    message_id: 'm1',
+    revision: 2,
+  });
+  assert.equal(poruka, preDuplikat, 'duplikat brisanja vraća istu referencu');
+
+  // Stariji REST snimak rev 0 (deleted: false, sa tekstom) — ignoriše se,
+  // poruka ostaje obrisana i bez teksta (revizija odlučuje, brisanje je konačno).
+  poruka = primiIzmenu(poruka, {
+    type: 'rest.snapshot',
+    message: { id: 'm1', seq: 1, body: 'Zdravo', deleted: false, revision: 0 },
+  });
+  assert.equal(poruka.deleted, true);
+  assert.equal(poruka.revision, 2);
+  assert.equal(poruka.body, '');
+
+  // Zakasnela WS message.edited rev 1 — ignoriše se (i starija revizija,
+  // i brisanje je konačno, §5.9 slučaj 3).
+  const preIzmena = poruka;
+  poruka = primiIzmenu(poruka, {
+    type: 'message.edited',
+    message_id: 'm1',
+    body: 'pokušaj vraćanja',
+    revision: 1,
+  });
+  assert.equal(poruka, preIzmena, 'zakasnela izmena se ignorise');
+});

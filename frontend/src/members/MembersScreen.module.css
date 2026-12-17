@@ -1,0 +1,100 @@
+.screen {
+  --line: #d8dce2;
+  --muted: #535c69;
+  --surface: #f2f4f7;
+  --danger: #ad2532;
+  --active: #10704b;
+  font-family: system-ui, sans-serif;
+  max-width: 62rem;
+  margin-inline: auto;
+}
+
+:global([data-theme='dark']) .screen {
+  --line: #454950;
+  --muted: #bec5cf;
+  --surface: #2c3036;
+  --danger: #ff999f;
+  --active: #6bdbac;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row, .identity, .actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.row {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-block: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.identity h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.role {
+  padding: 0.2rem 0.6rem;
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.role, .online, .offline, .actions {
+  font-size: 0.875rem;
+}
+
+.offline, .actions [role='status'] {
+  color: var(--muted);
+}
+
+.online {
+  color: var(--active);
+}
+
+.online::before, .offline::before {
+  content: '';
+  display: inline-block;
+  vertical-align: 0.1em;
+  margin-inline-end: 0.4rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.actions button {
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  cursor: pointer;
+  font: inherit;
+}
+
+.actions .danger, .screen [role='alert'] {
+  color: var(--danger);
+}
+
+.actions button:enabled:hover {
+  background: var(--surface);
+}
+
+.actions button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}

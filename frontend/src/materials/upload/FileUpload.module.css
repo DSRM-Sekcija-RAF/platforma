@@ -1,0 +1,79 @@
+.upload {
+  --surface: #f2f4f7;
+  --line: #ccd3dc;
+  --muted: #535c69;
+  --accent: #24569e;
+  --error: #ad2532;
+  font-family: system-ui, sans-serif;
+  padding: 1rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+:global([data-theme='dark']) .upload {
+  --surface: #2c3036;
+  --line: #646b76;
+  --muted: #bec5cf;
+  --accent: #aacaff;
+  --error: #ff999f;
+}
+
+.choose, .upload button {
+  display: inline-block;
+  position: relative;
+  font: inherit;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  margin-inline-end: 0.625rem;
+  cursor: pointer;
+}
+
+.choose input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.choose:focus-within, .upload button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.choose:has(:disabled) {
+  cursor: default;
+  color: var(--muted);
+}
+
+.upload strong {
+  display: block;
+  margin-block: 0.75rem 0.375rem;
+}
+
+.transfer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.transfer progress {
+  flex: 1 1 8rem;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.hint, .upload [role='status'] span {
+  color: var(--muted);
+}
+
+.upload [role='alert'] {
+  color: var(--error);
+}

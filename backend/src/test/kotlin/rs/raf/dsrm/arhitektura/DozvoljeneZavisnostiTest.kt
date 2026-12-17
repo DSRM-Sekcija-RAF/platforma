@@ -188,6 +188,16 @@ class DozvoljeneZavisnostiTest {
       .hasMessageContaining("calls constructor")
   }
 
+  @Test
+  fun `A1 Users createProfile sme zvati samo Auth, poziv iz drugog modula rusi proveru`() {
+    val klase = ClassFileImporter().importPackages(PAKET_USKA_TACKA)
+
+    assertThatThrownBy { PravilaZavisnosti.proveri(PAKET_USKA_TACKA, klase) }
+      .hasMessageContaining("Users.createProfile sme zvati samo Auth")
+      .hasMessageContaining("ProfilApi")
+      .hasMessageNotContaining("NalogAuth")
+  }
+
   private companion object {
     const val PAKET_VAN = "rs.raf.primeri.van"
     const val PAKET_KOREN = "rs.raf.primeri.koren"
@@ -204,5 +214,6 @@ class DozvoljeneZavisnostiTest {
     const val PAKET_PONASANJE = "rs.raf.primeri.ponasanje"
     const val PAKET_REFERENCE = "rs.raf.primeri.reference"
     const val PAKET_SUSPEND = "rs.raf.primeri.suspendovani"
+    const val PAKET_USKA_TACKA = "rs.raf.primeri.uska_tacka"
   }
 }

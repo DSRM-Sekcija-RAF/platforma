@@ -1,7 +1,7 @@
 # Arhitektura MVP-a: objedinjeni dokument
 
 > **Status:** specifikacija dizajna MVP-a; ne opis implementiranog sistema.
-> **Ažurirano:** 15. decembra 2026. Važeće odluke i njihova obrazloženja su u §12; ograničenja MVP-a u §11.
+> **Ažurirano:** 17. decembra 2026. Važeće odluke i njihova obrazloženja su u §12, ograničenja MVP-a u §11.
 > Ovaj dokument zamenjuje pojedinačne dokumente o arhitekturi, modelu podataka, interfejsima, obradi grešaka i proveri. Gde se ranije odluke razlikuju, važi ovaj dokument.
 
 ## Sadržaj
@@ -623,8 +623,10 @@ Javni podaci, isti u svim zajednicama. Posle MVP-a dobija sliku, opis i korisni�
 | Kolona | Tip | Zašto |
 |---|---|---|
 | `id` | `uuid` PK | ovo je `guild_id` u svim tabelama zajednice |
-| `name` | `text` | naziv u listi zajednica |
+| `name` | `text` | obrađeni naziv zajednice, 1–80 Unicode kodnih tačaka u obliku NFC |
 | `owner_id` | `uuid`, ref `users.profile` | tačno jedan vlasnik koga niko ne može ukloniti; uloga „Vlasnik" mu daje dozvole |
+
+**Naziv zajednice** (odluka 63). Pre uklanjanja spoljnih razmaka odbiti kontrolne znakove (kategorija `Cc`), prelome reda (uključujući U+2028 i U+2029) i znakove sa svojstvom `Bidi_Control`, čak i na krajevima. Zatim ukloniti spoljne razmake, normalizovati u Unicode NFC i proveriti da je ostalo 1–80 Unicode kodnih tačaka. Unutrašnji razmaci, dijakritika, ćirilica i emoji su dozvoljeni. Sačuvati obrađeni naziv.
 
 #### `guild.member` — članstvo
 
@@ -1703,6 +1705,16 @@ Ko koga sme da zove: §4.3. Dve rute spaja API sloj, jer vlasnici podataka ne sm
 
 API ne izlaže ništa što model ne podržava: izmenu definicija uloga, verzije resursa, prenos vlasništva, pretragu.
 
+#### Kreiranje i listanje zajednica (T08, odluka 63)
+
+`POST /guilds` prima `{"name":"Sekcija"}`. Vlasnik je korisnik iz proverene sesije. Naziv je obavezan string prema §6.5. Neispravan zahtev vraća `400 invalid_request` bez upisa i bez objave događaja. Posle potvrde transakcije odgovor je `201 Created` sa poljima `guild_id`, `name` (sačuvani naziv) i `channel_id` (ID kanala „opšte”).
+
+`GET /guilds` vraća `200 OK` i objekat sa poljima `items` i `next_before`. Svaka stavka sadrži `guild_id` i `name`. Lista obuhvata samo aktivna članstva pozivaoca, opadajuće po UUIDv7 zajednice.
+
+- `limit` je ceo broj od 1 do 100, podrazumevano 20. Neispravna vrednost daje `400 invalid_request`.
+- Za sledeću stranicu klijent šalje prethodni `next_before` kao `before`. Uključuju se samo zajednice sa ID-jem manjim od kursora. Neispravan UUID daje `400 invalid_id`.
+- Ako postoji još rezultata, `next_before` je ID poslednje vraćene zajednice. Inače je `null`, čak i kada poslednja stranica ima tačno `limit` stavki. Prazna lista je `{"items":[],"next_before":null}`.
+
 ### 8.3. WebSocket (`/ws`)
 
 Okviri su JSON `{type, ...}`. Klijent šalje samo kontrolne okvire; sve što menja podatke ide REST-om (jedan put pisanja, jedan skup provera).
@@ -1781,7 +1793,7 @@ Moduli bacaju tipizirane greške; samo API sloj (`@RestControllerAdvice`) ih pre
 | Status | `code` | Uslov | Modul |
 |---|---|---|---|
 | 400 | `invalid_id` | id nije ispravan UUID | svi |
-| 400 | `invalid_request` | neispravan JSON, nedostaje obavezno polje, pogrešan tip ili vrednost polja van pravila iz §7.1 | svi |
+| 400 | `invalid_request` | neispravan JSON, nedostaje obavezno polje, pogrešan tip ili vrednost van pravila iz §7.1, neispravan naziv zajednice (§6.5) ili `limit` za listu zajednica (§8.2) | svi |
 | 401 | `unauthenticated` | nema `Authorization` zaglavlja | API sloj |
 | 401 | `invalid_credentials` | pogrešna lozinka ili nepoznat email (ista poruka i vreme) | Auth |
 | 401 | `token_invalid` | neispravan format ili potpis pristupnog tokena, ili nepoznat `kid`; isti javni opis | Auth |
@@ -2134,6 +2146,7 @@ Ulaganje u proveru ostaje srazmerno veličini sistema: prvi korak su dani rada, 
 | 58 | Usvojeno 3. decembra 2026. Za blokiran nalog `POST /auth/login` vraća `403 account_disabled` tek posle provere ispravnih kredencijala. Obnova prethodno opozvane sesije preko `POST /auth/refresh` vraća `401 token_revoked` i kada je sesija opozvana blokadom naloga (§7.1, §9.3, §9.6). | Provera lozinke pre provere statusa sprečava otkrivanje blokade pri pogrešnim kredencijalima. Blokada opoziva sve sesije naloga, pa za obnovu važi pravilo opoziva iz odluke 42. | Zamenjeno je ranije pravilo iz §9.3 po kojem je i obnova sesije blokiranog naloga vraćala `403 account_disabled`. |
 | 61 | Usvojeno 10. decembra 2026 (T06, #22). Registracija i prijava su odvojene. §7.1 definiše validaciju (uključujući NFC lozinke), brojanje neuspeha i format i rok kolačića. REST razlikuje neispravan pristupni token od isteklog (§8.1–8.2, §9.2–9.6). | T06, T07 i klijent dele ponašanje koje mogu nezavisno da testiraju. NFC omogućava prijavu kada dva uređaja različito kodiraju isto slovo. | Automatska prijava pri registraciji, poređenje lozinki po izvornom Unicode zapisu i obnova sesije pri svakom odgovoru 401. |
 | 62 | Usvojeno 15. decembra 2026 (T04, #18). Trajni događaji (§5.2–§5.6, §10.1): pri startu, pre ponovnog slanja, Flyway skripta `afterMigrate__platform_resubmitted.sql` vraća redove zaostale u `RESUBMITTED` u `FAILED`. Korisnik baze u testu modula ima, uz svoju šemu, i prava na tabelu `platform.event_publication`. Ispravljeni su ime anotacije u §5.5, opis objave van transakcije u §5.6 i broj pokušaja u §5.2. | Spring Modulith 2.1.1 pri startu preskače redove koji su već `RESUBMITTED`, pa bi zastoj tokom ponovnog slanja ostavio događaje neisporučenim, suprotno §5.3. Registar čita tabelu pri startu i upisuje red istom vezom kao modul (§5.2), pa korisnik samo za šemu modula ne može da pokrene aplikaciju. Ponašanje je provereno testovima `TrajnostDogadjajaTest` (S8–S10). | Nadzor zastarelih redova iz biblioteke (zakazani posao, suprotno odluci 10); posebna veza ka bazi za registar (događaj više ne bi bio u transakciji sa podatkom, §5.3); isključeno ponovno slanje u testovima pristupa (prva objava i dalje pada). Zamenjen je raniji tekst §10.1 po kojem korisnik u testu modula ima prava samo na šemu modula. |
+| 63 | Usvojeno 17. decembra 2026 (T08, #25). Pri kreiranju zajednice API vraća i ID kanala „opšte”. Lista aktivnih članstava ima isključivi kursor i `next_before` (§8.2). Naziv posle uklanjanja spoljnih razmaka i NFC normalizacije ima 1–80 kodnih tačaka. Kontrolni znakovi, prelomi reda i `Bidi_Control` odbijaju se pre obrade (§6.5). | Klijent odmah otvara početni kanal i zna kada je stigao do kraja liste. Granica dužine ograničava veličinu odgovora. Naziv ne može da ubaci prelom reda ili oznaku za promenu smera teksta u prikaz liste. | Samo ID zajednice uz naknadni zahtev za kanale, niz bez kursora i neograničen naziv. |
 
 ---
 

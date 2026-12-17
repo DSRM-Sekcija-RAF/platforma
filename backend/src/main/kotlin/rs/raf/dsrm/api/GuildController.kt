@@ -19,6 +19,7 @@ import tools.jackson.core.JacksonException
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.json.JsonMapper
 import java.nio.charset.CharacterCodingException
+import java.text.Normalizer
 import java.util.UUID
 
 internal class BezPrijave : RuntimeException()
@@ -72,9 +73,19 @@ class GuildController(
     }
     val name = root.path("name")
     if (!name.isString) throw LosZahtev()
-    val trimmed = name.asString().trim()
-    if (trimmed.isEmpty() || '\u0000' in trimmed || !Charsets.UTF_8.newEncoder().canEncode(trimmed)) throw LosZahtev()
-    return trimmed
+    val ulaz = name.asString()
+    // trim() bi uklonio i zabranjene znakove na krajevima, npr. prelom reda.
+    if (ulaz.any(::zabranjenZnak) || !Charsets.UTF_8.newEncoder().canEncode(ulaz)) throw LosZahtev()
+    val nfc = Normalizer.normalize(ulaz.trim(), Normalizer.Form.NFC)
+    if (nfc.codePointCount(0, nfc.length) !in 1..80) throw LosZahtev()
+    return nfc
+  }
+
+  private fun zabranjenZnak(c: Char): Boolean = when (c) {
+    '\u2028', '\u2029' -> true
+    // Unicode Bidi_Control (§6.5). Ostali znakovi formatiranja, poput ZWJ u emoji, ostaju dozvoljeni.
+    '\u061C', '\u200E', '\u200F', in '\u202A'..'\u202E', in '\u2066'..'\u2069' -> true
+    else -> c.isISOControl()
   }
 
   private fun kursor(value: String): UUID {

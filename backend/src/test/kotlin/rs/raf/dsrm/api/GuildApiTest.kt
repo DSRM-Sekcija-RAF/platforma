@@ -95,6 +95,46 @@ class GuildApiTest @Autowired constructor(
   }
 
   @Test
+  fun nazivSeCuvaIVracaUOblikuNfcSaNajvise80KodnihTacaka() {
+    val s = prijava()
+    // Posle NFC normalizacije ostaje tačno 80 kodnih tačaka, a više od 80 UTF-16 jedinica.
+    val unos = "  C\u030C" + "😀".repeat(79) + "  "
+    val obradjen = "Č" + "😀".repeat(79)
+    for ((ulaz, ime) in listOf(unos to obradjen, " 😀 " to "😀", " Ћирилица  👩‍💻 " to "Ћирилица  👩‍💻")) {
+      val odgovor = zahtev(s.header, T06Pomocno.JSON.writeValueAsString(mapOf("name" to ulaz)))
+      assertThat(odgovor.status).isEqualTo(201)
+      assertThat(odgovor.json.path("name").asString()).isEqualTo(ime)
+      val id = odgovor.json.path("guild_id").asString()
+      val upis = jdbc.queryForObject("select name from guild.guild where id = ?", String::class.java, UUID.fromString(id))
+      assertThat(upis).isEqualTo(ime)
+      val stavka = zahtev(s.header).json.path("items").single { it.path("guild_id").asString() == id }
+      assertThat(stavka.path("name").asString()).isEqualTo(ime)
+    }
+  }
+
+  @Test
+  fun nazivSa81KodnomTackomNemaUpisNiObjavu() {
+    val s = prijava()
+    val pre = stanje()
+    val telo = T06Pomocno.JSON.writeValueAsString(mapOf("name" to "a".repeat(80) + "😀"))
+    problem(zahtev(s.header, telo), 400, "invalid_request")
+    assertThat(stanje()).isEqualTo(pre)
+  }
+
+  @Test
+  fun nazivOdbijaKontrolePreUklanjanjaRazmakaBezUpisaIObjave() {
+    val s = prijava()
+    val pre = stanje()
+    val kontrole = listOf("\nNaziv", "Naziv\r", "\tNaziv", "A\u0007B", "A\u0085B", "\u2028Naziv", "Naziv\u2029")
+    val smer = "\u061C\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069"
+    for (ulaz in kontrole + smer.map { "A${it}B" }) {
+      val telo = T06Pomocno.JSON.writeValueAsString(mapOf("name" to ulaz))
+      problem(zahtev(s.header, telo), 400, "invalid_request")
+    }
+    assertThat(stanje()).isEqualTo(pre)
+  }
+
+  @Test
   fun s10ObeRuteTrazeVazecuSesiju() {
     val s = prijava()
     val istekao = T06Pomocno.napraviJwt(T06Pomocno.KID, T06Pomocno.TAJNA, s.user, s.sid, Date(0))

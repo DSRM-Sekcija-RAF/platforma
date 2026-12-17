@@ -30,7 +30,11 @@ class GreskeHandler {
 
   private val log = LoggerFactory.getLogger(javaClass)
 
-  @ExceptionHandler(AuthInvalid::class, UsersInvalid::class, HttpMessageNotReadableException::class)
+  @ExceptionHandler(LosId::class)
+  fun neispravanId(): ResponseEntity<Map<String, Any>> =
+    problem(HttpStatus.BAD_REQUEST, "invalid_id", "Neispravan ID", "Identifikator mora biti u UUID formatu.")
+
+  @ExceptionHandler(AuthInvalid::class, UsersInvalid::class, LosZahtev::class, HttpMessageNotReadableException::class)
   fun neispravanZahtev(): ResponseEntity<Map<String, Any>> =
     problem(HttpStatus.BAD_REQUEST, "invalid_request", "Neispravan zahtev", "Podaci zahteva nisu u dozvoljenom formatu.")
 
@@ -38,6 +42,10 @@ class GreskeHandler {
   fun neispravniKredencijali(): ResponseEntity<Map<String, Any>> =
     // Ista poruka za nepoznat email i pogrešnu lozinku (§9.3).
     problem(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Neispravni kredencijali", "Email adresa ili lozinka nisu ispravni.")
+
+  @ExceptionHandler(BezPrijave::class)
+  fun bezPrijave(): ResponseEntity<Map<String, Any>> =
+    problem(HttpStatus.UNAUTHORIZED, "unauthenticated", "Prijava je obavezna", "Nedostaje zaglavlje Authorization.")
 
   @ExceptionHandler(TokenInvalid::class)
   fun neispravanToken(): ResponseEntity<Map<String, Any>> =

@@ -2,6 +2,7 @@ package rs.raf.dsrm.arhitektura
 
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -196,6 +197,21 @@ class DozvoljeneZavisnostiTest {
       .hasMessageContaining("Users.createProfile sme zvati samo Auth")
       .hasMessageContaining("ProfilApi")
       .hasMessageNotContaining("NalogAuth")
+  }
+
+  @Test
+  fun `A3 AWS SDK je ogranicen na file internal blob s3 adapter`() {
+    // §10.1 „Moduli ne zavise od implementacije skladišta": ArchUnit — AWS SDK
+    // samo u file.internal.blob.s3; ostatak koda vidi samo BlobStore (internal).
+    val klase = ClassFileImporter()
+      .withImportOption(ImportOption.DoNotIncludeTests())
+      .withImportOption(ImportOption.DoNotIncludeArchives())
+      .importClasspath()
+
+    noClasses()
+      .that().resideOutsideOfPackage("rs.raf.dsrm.file.internal.blob.s3..")
+      .should().dependOnClassesThat().resideInAnyPackage("software.amazon.awssdk..")
+      .check(klase)
   }
 
   private companion object {

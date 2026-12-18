@@ -192,6 +192,26 @@ Pri spajanju se proveravaju prazna baza i nadogradnja sa prethodnog stanja na `d
 
    U logu drugog starta treba da piše `Migrating schema "public" to version "<tvoja verzija> - …"` i `Successfully applied`, a `curl http://localhost:8080/actuator/health` vraća `200`. Ako koristiš zamenski put iz „Ako nešto ne radi”, oba starta pokreni tom komandom.
 
+## RustFS — korak instalacije skladišta (T05)
+
+Sadržaj fajlova čuva se u RustFS-u (odluka 56) preko ugovornog interfejsa
+`BlobStore` (`file/internal/blob/`, §4.4); referentna implementacija je
+`S3BlobStore` (`file/internal/blob/s3/`). Sposobnosti ugovora U1–U9 opisane su
+u MVP arhitekturi §3.4 i §7.4.
+
+Dok skladište nije povezano sa platformom, važi alternativa iz §3.4: **korak
+instalacije**. Podigni RustFS (kontejner, API na portu `9000`) i napravi
+bucket; pravila isteka za `staging/` i `verify/` (rok 1 dan) i CORS za domen
+aplikacije postavlja `BlobStore.provision(...)` — idempotentno, pa se može
+ponavljati. Poziv `provision` pri startu aplikacije i povezivanje sa
+compose-om dolaze sa tiketom koji povezuje skladište (T26a). Podešavanje i
+stvarno ponašanje su dokazani ugovornim testovima (`c08b`) i T05a proverom
+(`backend/test/rustfs/`).
+
+Ugovorne provere (34) pokreće se iz `backend/` sa:
+`./gradlew test --tests 'rs.raf.dsrm.file.internal.blob.*'` (RustFS se sam
+podiže u Testcontainers-u, slika prikovana digestom iz [`test/rustfs/`](test/rustfs/README.md)).
+
 ## Ako nešto ne radi
 
 - **Port 5432 je zauzet** (npr. lokalno instaliran PostgreSQL ili drugi kontejner): u `.env` postavi `POSTGRES_PORT=5433`. Ako port drži drugi kontejner, `docker compose up -d` javlja `port is already allocated`. Ako ga drži PostgreSQL instaliran na Windowsu, a Docker radi u WSL-u, pokretanje baze ne javlja grešku: aplikacija stigne do tog PostgreSQL-a i javi `password authentication failed for user "platforma"` ili da korisnik `platforma` ne postoji.

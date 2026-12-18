@@ -31,6 +31,11 @@ dependencies {
   implementation("org.flywaydb:flyway-database-postgresql")
   implementation("org.jetbrains.kotlin:kotlin-reflect")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
+  // AWS SDK v2 (T05, odluka 56): S3 klijent i presigner za S3BlobStore.
+  // Dopuštena SAMO u file.internal.blob.s3 (§10.1); ograničenje čuva ArchUnit
+  // pravilo u DozvoljeneZavisnostiTest („Moduli ne zavise od implementacije
+  // skladišta") — ostatak aplikacije ne vidi ni interfejs ni SDK (internal).
+  implementation("software.amazon.awssdk:s3:2.29.29")
   implementation("org.springframework.modulith:spring-modulith-starter-core")
   // Registar trajnih događaja (outbox) u tabeli platform.event_publication (MVP_arhitektura §5.2, T04).
   implementation("org.springframework.modulith:spring-modulith-starter-jdbc")

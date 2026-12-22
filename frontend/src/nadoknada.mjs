@@ -230,12 +230,18 @@ export async function primiOkvir(stanje, okvir, transport, deps = {}) {
         await jedanPut(stanje, `nove:${kanalId}`, () =>
           nadoknadiNove(stanje, kanalId, transport, { ...deps, odSeq: staroLastSeq }),
         );
+        // §7.3: rupa nosi i poslednju stranu — u njoj stižu izmene i
+        // brisanja nastala dok smo preskakali seq. Isti dedupe obrazac kao
+        // nadoknadiKanal: jednom tačno jednom, i uz više istovremenih okidača.
+        await jedanPut(stanje, `strana:${kanalId}`, () =>
+          ucitajPoslednjuStranu(stanje, kanalId, transport, deps),
+        );
       }
       return stanje;
     }
 
-    if (okvir.name === 'message.edited' || okvir.name === 'message.deleted') {
-      // Izmene i brisanja se spajaju pravilima revizije iz T16a (§5.9).
+    if (okvir.name === 'message.edited') {
+      // Izmene se spajaju pravilima revizije iz T16a (§5.9).
       const kanal = stanje.kanali[kanalId];
       if (!kanal) return stanje;
       const noviKanal = primiNaKanal(kanal, {
@@ -243,6 +249,31 @@ export async function primiOkvir(stanje, okvir, transport, deps = {}) {
         message_id: okvir.data.message_id,
         revision: okvir.data.revision,
         body: okvir.data.body,
+      });
+      upisiKanal(stanje, kanalId, noviKanal);
+      return stanje;
+    }
+
+    if (okvir.name === 'message.deleted') {
+      // §7.3 (S14): brisanje je konačno, a sadržaj i prilozi se uklanjaju
+      // BEZUSLOVNO — klijent ne sme da veruje sadržaju obrisanog snimka.
+      // To pravilo T16a primenjuje na snimak/posted putu, pa WS brisanje
+      // prevodimo u ekvivalentni deleted-snimak; revizijski filter (samo
+      // veća revizija, idempotentnost) ostaje isključivo odluka T16a.
+      const kanal = stanje.kanali[kanalId];
+      if (!kanal) return stanje;
+      const poruka = kanal.poruke.find((p) => p.id === okvir.data.message_id);
+      if (!poruka) return stanje;
+      const noviKanal = primiNaKanal(kanal, {
+        type: 'rest.snapshot',
+        message: {
+          id: poruka.id,
+          seq: poruka.seq,
+          deleted: true,
+          revision: okvir.data.revision,
+          body: '',
+          attachments: [],
+        },
       });
       upisiKanal(stanje, kanalId, noviKanal);
       return stanje;
@@ -280,11 +311,20 @@ export async function ucitajStarijuIstoriju(stanje, kanalId, transport, deps = {
   );
   const strana = odgovor.poruke ?? [];
 
-  let noviKanal = primeniStranu(kanal, strana);
+  // Dok transport leti, kanal u registru može da se promeni (npr. primilo se
+  // brisanje preko WS, S14): stranu primenjujemo na AKTUELNO stanje, ne na
+  // kopiju od pre await-a. Ako kanal više ne postoji — registar ostaje kakav jeste.
+  const aktuelniKanal = stanje.kanali[kanalId];
+  if (!aktuelniKanal) return stanje;
+
+  let noviKanal = primeniStranu(aktuelniKanal, strana);
   if (strana.length < LIMIT_STRANE) {
-    if (noviKanal === kanal) noviKanal = { ...kanal };
+    if (noviKanal === aktuelniKanal) noviKanal = { ...aktuelniKanal };
     noviKanal = { ...noviKanal, imaJosIstorije: false };
   }
+  // najstarijiSeq je svesno računat PRE await-a: on određuje koji deo
+  // istorije tražimo (before_seq), a seq-evi u kanalu ne mogu „pobeći"
+  // korenovošti od tog zahteva — bezbedno je i tačno.
   upisiKanal(stanje, kanalId, noviKanal);
   return stanje;
 }

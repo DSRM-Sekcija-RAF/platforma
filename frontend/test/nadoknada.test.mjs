@@ -122,13 +122,15 @@ test('S1 · rupa u seq nakon WS događaja pokreće after_seq nadoknadu', async (
   const stanje = napraviStanje([['C', napraviKanal(1, 5)]]);
   const transport = napraviTransport([
     { poruke: [restPoruka('m6', 6), restPoruka('m7', 7), restPoruka('m8', 8), restPoruka('m9', 9)] },
+    { poruke: [] }, // poslednja strana (limit=50 bez after_seq), bez sadržaja
   ]);
 
   await primiOkvir(stanje, wsPosted('C', 9), transport);
 
   assert.deepEqual(transport.zapis, [
     { url: '/channels/C/messages', parametri: { after_seq: 5, limit: 100 } },
-  ], 'tačan skup zahteva: jedan after_seq=5&limit=100');
+    { url: '/channels/C/messages', parametri: { limit: 50 } },
+  ], 'tačan skup zahteva: after_seq=5&limit=100, pa poslednja strana');
   const kanal = stanje.kanali.C;
   assert.equal(kanal.poruke.length, 9, 'bez duplih redova (duplikat seq=9)');
   assert.deepEqual(seqeviSortirano(kanal), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -143,12 +145,14 @@ test('S2 · nadoknada spaja stranu sa WS porukom koja je već stigla', async () 
   const stanje = napraviStanje([['C', napraviKanal(1, 5)]]);
   const transport = napraviTransport([
     { poruke: [restPoruka('m6', 6), restPoruka('m7', 7), restPoruka('m8', 8)] },
+    { poruke: [] }, // poslednja strana (limit=50 bez after_seq), bez sadržaja
   ]);
 
   await primiOkvir(stanje, wsPosted('C', 9), transport);
 
   assert.deepEqual(transport.zapis, [
     { url: '/channels/C/messages', parametri: { after_seq: 5, limit: 100 } },
+    { url: '/channels/C/messages', parametri: { limit: 50 } },
   ]);
   const kanal = stanje.kanali.C;
   assert.deepEqual(seqeviSortirano(kanal), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -261,12 +265,14 @@ test('S6 · promenjen redosled poruka u strani ne menja konačno stanje', async 
   const stanje = napraviStanje([['C', napraviKanal(1, 5)]]);
   const transport = napraviTransport([
     { poruke: [restPoruka('m8', 8), restPoruka('m6', 6), restPoruka('m7', 7)] },
+    { poruke: [] }, // poslednja strana (limit=50 bez after_seq), bez sadržaja
   ]);
 
   await primiOkvir(stanje, wsPosted('C', 8), transport);
 
   assert.deepEqual(transport.zapis, [
     { url: '/channels/C/messages', parametri: { after_seq: 5, limit: 100 } },
+    { url: '/channels/C/messages', parametri: { limit: 50 } },
   ]);
   const kanal = stanje.kanali.C;
   assert.equal(kanal.poruke.length, 8, 'sve tri poruke su usvojene');
@@ -344,6 +350,7 @@ test('S9 · rupa u jednom kanalu ne dira ostale pretplate', async () => {
   ]);
   const transport = napraviTransport([
     { poruke: [21, 22, 23, 24, 25].map((s) => restPoruka(`mB${s}`, s)) },
+    { poruke: [] }, // poslednja strana (limit=50 bez after_seq), bez sadržaja
   ]);
 
   await primiOkvir(stanje, {
@@ -352,9 +359,11 @@ test('S9 · rupa u jednom kanalu ne dira ostale pretplate', async () => {
     data: { channel_id: 'B', seq: 25, message: restPoruka('mB25', 25) },
   }, transport);
 
-  assert.equal(transport.zapis.length, 1, 'tačno jedan zahtev');
+  assert.equal(transport.zapis.length, 2, 'after_seq nadoknada pa poslednja strana');
   assert.equal(transport.zapis[0].url, '/channels/B/messages');
   assert.deepEqual(transport.zapis[0].parametri, { after_seq: 20, limit: 100 });
+  assert.equal(transport.zapis[1].url, '/channels/B/messages');
+  assert.deepEqual(transport.zapis[1].parametri, { limit: 50 });
   assert.ok(
     transport.zapis.every((z) => !z.url.includes('/channels/A/')),
     'kanal A bez ijednog poziva',
@@ -375,16 +384,21 @@ test('S10 · nadoknada kroz više stranica: bez cilja staje na kratkoj strani', 
     { poruke: Array.from({ length: 100 }, (_, i) => restPoruka(`m${i + 6}`, i + 6)) },     // 6..105
     { poruke: Array.from({ length: 100 }, (_, i) => restPoruka(`m${i + 106}`, i + 106)) }, // 106..205
     { poruke: Array.from({ length: 50 }, (_, i) => restPoruka(`m${i + 206}`, i + 206)) },  // 206..255 (kratka)
+    { poruke: [] }, // poslednja strana (limit=50 bez after_seq), bez sadržaja
   ]);
 
   await primiOkvir(stanje, wsPosted('C', 255), transport);
 
+  // Progresija after_seq proverava SAMO zahteve koji imaju after_seq — četvrti
+  // zahtev je poslednja strana (limit=50 BEZ after_seq) i ne ulazi u progresiju.
   assert.deepEqual(
-    transport.zapis.map((z) => z.parametri.after_seq),
+    transport.zapis
+      .filter((z) => z.parametri.after_seq !== undefined)
+      .map((z) => z.parametri.after_seq),
     [5, 105, 205],
     'after_seq raste po poslednjem primljenom seq dok strana ne bude kraća od limita',
   );
-  assert.equal(transport.zapis.length, 3);
+  assert.equal(transport.zapis.length, 4, 'tri after_seq strane + poslednja strana');
   assert.equal(stanje.kanali.C.poruke.length, 255);
   assert.equal(stanje.kanali.C.lastSeq, 255);
 });
@@ -439,6 +453,7 @@ test('S12 · greška 503 ponavlja isti zahtev sa rastućim razmakom', async () =
     { greska: { status: 503 } },
     { greska: { status: 503 } },
     { poruke: [6, 7, 8, 9].map((s) => restPoruka(`m${s}`, s)) },
+    { poruke: [] }, // poslednja strana (limit=50 bez after_seq), bez sadržaja
   ];
   const zapis = [];
   let prviZahtevKrenuo;
@@ -470,14 +485,18 @@ test('S12 · greška 503 ponavlja isti zahtev sa rastućim razmakom', async () =
   assert.equal(transport.zapis.length, 1, 'dok je ponovni u toku nema drugog zahteva');
   await Promise.all([p1, p2]);
 
+  // Konkurentni okidač p2 (pružen tokom ponavljanja) NIJE smeo da izda ni
+  // dodatni after_seq ni dodatnu poslednju stranu — zapis ispod to potvrđuje:
+  // tačno 3 ponavljanja istog after_seq zahteva i tačno jedna poslednja strana.
   assert.deepEqual(
     transport.zapis.map((z) => ({ url: z.url, parametri: z.parametri })),
     [
       { url: '/channels/C/messages', parametri: { after_seq: 5, limit: 100 } },
       { url: '/channels/C/messages', parametri: { after_seq: 5, limit: 100 } },
       { url: '/channels/C/messages', parametri: { after_seq: 5, limit: 100 } },
+      { url: '/channels/C/messages', parametri: { limit: 50 } },
     ],
-    'isti zahtev se ponavlja do uspeha, bez ikakvog drugog poziva',
+    'isti zahtev se ponavlja do uspeha, pa jedna poslednja strana, bez drugih poziva',
   );
   assert.equal(cekanja.length, 2, 'dva neuspeha → dve pauze');
   assert.ok(cekanja[0] > 0, 'razmak je pozitivan');
@@ -508,4 +527,79 @@ test('S13 · učitavanje starije istorije spaja stranu i gasi dalju istoriju', a
   assert.deepEqual(seqeviSortirano(kanal), Array.from({ length: 23 }, (_, i) => i + 8));
   assert.equal(kanal.imaJosIstorije, false, 'odgovor kraći od limita: više nema istorije');
   assert.equal(kanal.lastSeq, 30, 'povlačenje istorije ne dira lastSeq');
+});
+
+// ── S14 · Brisanje stiglo dok leti REST istorija ──────────────────────────
+// §7.3 / trka WS↔REST: dok ucitajStarijuIstoriju čeka odgovor, WS okvir može
+// da primeni brisanje. Primena pristigle istorije MORA da poštuje aktuelno
+// stanje kanala (T16a pravila revizija — brisanje je konačno) i ne sme da
+// poništi upravo primljeno brisanje.
+test('S14 · brisanje primljeno dok leti istorija se ne poništava', async () => {
+  const stanje = napraviStanje([['C', napraviKanal(5, 12)]]);
+  // Poruka seq=10 je živa i važna (ručna gradnja lokalnog T16a oblika,
+  // jer restPoruka fabrika koristi ključ `attachments`, a ne `prilozi`).
+  stanje.kanali.C.poruke[5] = {
+    ...stanje.kanali.C.poruke[5],
+    body: 'važan tekst',
+    prilozi: [{ id: 'a1' }],
+    revision: 2,
+  };
+
+  // Kontrolisani transport: jedan planiran odgovor koji se NE vraća odmah —
+  // test ga ručno rešava. Svaki dodatni, neplaniran zahtev pada kao
+  // „Neočekivan zahtev“ (isti šablon kao napraviTransport).
+  let resiFunkcija = (fn) => (resi = fn); // eslint-disable-line no-unused-vars
+  let resi;
+  resiFunkcija = (fn) => (resi = fn);
+  const zapis = [];
+  let prviZahtevKrenuo;
+  const signal = new Promise((r) => (prviZahtevKrenuo = r));
+  const transport = {
+    zapis,
+    async get(url, parametri = {}) {
+      zapis.push({ url, parametri });
+      if (zapis.length === 1) prviZahtevKrenuo();
+      if (zapis.length > 1) {
+        throw new Error(`Neočekivan zahtev: ${url} ${JSON.stringify(parametri)}`);
+      }
+      return await new Promise((res) => resiFunkcija(res));
+    },
+  };
+
+  // (1) Pokreni učitavanje istorije BEZ await — odgovor visi na resi().
+  const p = ucitajStarijuIstoriju(stanje, 'C', transport);
+  await signal; // prvi zahtev je izdat
+  // (2) Zapis mora biti tačno jedan before_seq zahtev.
+  assert.deepEqual(zapis, [
+    { url: '/channels/C/messages', parametri: { before_seq: 5, limit: 50 } },
+  ], 'sam stariji snimak je tražen, odgovor još u letu');
+
+  // (3) Dok istorija leti, WS primi brisanje poruke seq=10 (rev 5 > 2).
+  await primiOkvir(stanje, {
+    type: 'event',
+    name: 'message.deleted',
+    data: { channel_id: 'C', message_id: 'm10', revision: 5 },
+  }, napraviTransport([]));
+  // (4) Brisanje je već primenjeno i bez REST odgovora.
+  let poruka10 = stanje.kanali.C.poruke.find((pp) => pp.seq === 10);
+  assert.equal(poruka10.deleted, true);
+  assert.equal(poruka10.body, '', 'sadržaj obrisan bezuslovno');
+  assert.deepEqual(poruka10.prilozi, [], 'prilozi obrisani bezuslovno');
+
+  // (5) Tek SADA se REST odgovor rešava: strana sa porukama seq 3 i 4.
+  resi({ poruke: [restPoruka('m3', 3), restPoruka('m4', 4)] });
+  await p;
+
+  // Brisanje NIJE poništeno pristiglom istorijom (T16a: konačno, revizija).
+  poruka10 = stanje.kanali.C.poruke.find((pp) => pp.seq === 10);
+  assert.equal(poruka10.deleted, true, 'brisanje ostaje posle dolaska istorije');
+  assert.equal(poruka10.body, '', 'sadržaj ne vaskrsava iz istorije');
+  assert.deepEqual(poruka10.prilozi, [], 'prilozi ne vaskrsavaju iz istorije');
+
+  // Istorijske poruke seq 3 i 4 su spojene: 8 lokalnih (5..12) + 2 nove,
+  // brisanje zadržava red, bez duplikata.
+  assert.equal(stanje.kanali.C.poruke.length, 10, '8 lokalnih + 2 istorijske, bez duplikata');
+  assert.deepEqual(seqeviSortirano(stanje.kanali.C), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.equal(stanje.kanali.C.lastSeq, 12, 'lastSeq ostaje netaknut');
+  assert.equal(zapis.length, 1, 'nikakav dodatni zahtev tokom trke');
 });

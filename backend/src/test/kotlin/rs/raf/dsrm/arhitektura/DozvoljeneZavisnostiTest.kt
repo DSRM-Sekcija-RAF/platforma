@@ -199,6 +199,17 @@ class DozvoljeneZavisnostiTest {
       .hasMessageNotContaining("NalogAuth")
   }
 
+  /** Test 13 (T09 #26): §10.1 „Uske tačke poziva”, Guild.shares_guild zove samo API sloj (§7.1, §8.1). */
+  @Test
+  fun `A1 Guild sharesGuild sme zvati samo API sloj, poziv iz drugog modula rusi proveru`() {
+    val klase = ClassFileImporter().importPackages(PAKET_DELI_ZAJEDNICU)
+
+    assertThatThrownBy { PravilaZavisnosti.proveri(PAKET_DELI_ZAJEDNICU, klase) }
+      .hasMessageContaining("Guild.sharesGuild sme zvati samo API sloj")
+      .hasMessageContaining("PorukaMessage")
+      .hasMessageNotContaining("ProfilApi")
+  }
+
   @Test
   fun `A3 AWS SDK je ogranicen na file internal blob s3 adapter`() {
     // §10.1 „Moduli ne zavise od implementacije skladišta": ArchUnit — AWS SDK
@@ -231,5 +242,6 @@ class DozvoljeneZavisnostiTest {
     const val PAKET_REFERENCE = "rs.raf.primeri.reference"
     const val PAKET_SUSPEND = "rs.raf.primeri.suspendovani"
     const val PAKET_USKA_TACKA = "rs.raf.primeri.uska_tacka"
+    const val PAKET_DELI_ZAJEDNICU = "rs.raf.primeri.deli_zajednicu"
   }
 }

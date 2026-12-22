@@ -94,6 +94,32 @@ Za kreiranje API otvara transakciju i zaključava sesiju. `Guild.create` u istoj
 
 Za čitanje koristi `Guild.resolve`. Za zaštićeni upis u transakciji pozivaoca prvo pozovi `Auth.lockSessionForWrite`, zatim `Guild.resolveForWrite` (§7.2). Pri odbijanju prekini upis. Promena uloge mora prethodno zaključati člana sa `FOR UPDATE`. Provera za upis drži `FOR SHARE` i čita uloge zasebnom naredbom kako bi videla promenu potvrđenu tokom čekanja. `GuildPermissionTest` i `GuildApiTest` proveravaju oba redosleda pomoću `pg_blocking_pids` u PostgreSQL-u.
 
+### Pozivi, članstvo, uloge i tuđi profil (T09)
+
+Provere [#26](https://github.com/DSRM-Sekcija-RAF/platforma/issues/26) su deo `./gradlew test`. Samo one, iz `backend/` uz Docker:
+
+```sh
+./gradlew test --rerun --tests 'rs.raf.dsrm.api.PozivApiTest' --tests 'rs.raf.dsrm.api.ClanstvoApiTest' --tests 'rs.raf.dsrm.guild.internal.ClanstvoAtomarnostTest' --tests 'rs.raf.dsrm.guild.internal.PozivSemaTest' --tests 'rs.raf.dsrm.arhitektura.DozvoljeneZavisnostiTest'
+```
+
+Sve rute traže `Authorization: Bearer <access_token>`. Uloge su u JSON-u nazivi iz `guild.role.name`: `Vlasnik`, `Administrator`, `Član`.
+
+| Ruta | Uspeh | Napomena |
+|---|---|---|
+| `POST /api/v1/guilds/{g}/invites` | 201 `{code, expires_at}` | `invite.create`. Rok je u ISO 8601 sa pomakom, strogo u budućnosti. Bez tela, bez polja ili uz `"expires_at": null` poziv je bez roka i odgovor sadrži `"expires_at": null`. Kod ima 12 slova i cifara iz `SecureRandom`. |
+| `DELETE /api/v1/invites/{code}` | 204 | `invite.create` u zajednici poziva. Ponovljen opoziv i opoziv isteklog poziva vraćaju 204, a `revoked_at` ostaje prvo vreme. Nepostojeći kod: 410 `invite_invalid`. |
+| `POST /api/v1/invites/{code}/join` | 201 ili 200 `{guild_id, role}` | 201 nov član ili povratak iz `left` (uloga Član, `member.joined`); 200 već aktivan član, bez promene. Istekao, opozvan ili nepostojeći poziv: 410, i za aktivnog člana. |
+| `PUT /api/v1/guilds/{g}/members/{u}/role` | 200 `{user_id, role}` | Telo `{role: Administrator \| Član}`, druga vrednost 400. `member.manage`; Administratora dodeljuje i oduzima samo Vlasnik. Ista uloga: bez upisa i događaja. Cilj koji nije aktivan: 403. |
+| `DELETE /api/v1/guilds/{g}/members/me` | 204 | Vlasnik: 409 `owner_cannot_leave`; već otišao ili nečlan: 403. |
+| `DELETE /api/v1/guilds/{g}/members/{u}` | 204 | `member.manage`; Administrator ne uklanja Administratora ni Vlasnika. Cilj koji nije aktivan: 204 bez promene. Zajednica koja ne postoji: 404 `guild_not_found`. |
+| `GET /api/v1/users/{id}` | 200 `{user_id, display_name}` | API sloj zove `Guild.sharesGuild`, pa `Users.getProfiles` (§7.1). Bez zajedničke aktivne zajednice (i za nepostojeći ID): 403. Sopstveni ID: 200 bez provere. |
+
+Izlazak i uklanjanje ostavljaju red `left`, brišu ulogu i objavljuju `member.left {reason: left | removed}`; promena uloge menja red u `member_role` i objavljuje `member.role_changed`. Tabela `guild.invite` je iz `guild/V12`; `guild_id` ima `ON DELETE CASCADE`, pa brisanje zajednice briše i njene pozive.
+
+Brave idu redom sesija → zajednica → član (§7.2). Uklanjanje drži zajednicu `FOR UPDATE`, ulazak i izdavanje poziva `FOR KEY SHARE`, a promena uloge `FOR NO KEY UPDATE`. Izdavanje poziva i promena uloge bi bez te brave zaključali zajednicu tek posle člana (preko FK ili drugog člana), pa bi se sa uklanjanjem istog člana završili deadlock-om. Člana koga menja, zahtev zaključava `FOR UPDATE`; pozivaoca `FOR SHARE`, a uloge čita posebnom naredbom posle brave.
+
+Ulazak najpre proverava važenje poziva po kodu. Posle zaključavanja člana ponovo proverava da poziv nije opozvan i zaključava ga sa `FOR SHARE`. Ako je opoziv već potvrđen, ulazak vraća 410 i cela izmena se poništava. Ako je ulazak prvi zaključao poziv, opoziv čeka kraj te transakcije. Oba toka zaključavaju člana pre poziva.
+
 ## Arhitektonske provere
 
 Uvedene u T03 ([#17](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17)), prema [arhitekturi](../docs/MVP_arhitektura.md) §4.2–4.4, §6.9 i §10.1. Deo su `./gradlew test`; samo one: `./gradlew test --tests 'rs.raf.dsrm.arhitektura.*'`.
@@ -111,7 +137,7 @@ Uvedene u T03 ([#17](https://github.com/DSRM-Sekcija-RAF/platforma/issues/17)), 
 - **Kontrolni testovi** pokreću iste provere nad namernim povredama u `src/test/kotlin/rs/raf/primeri/` i u probnoj migraciji `src/test/resources/db/fk-preko-sema/`. Tako se vidi da provera i dalje hvata povredu. To nije deo aplikacije.
 - **Izuzeci** su u [`arch/allowlist.txt`](arch/allowlist.txt): privremeni poziv koji tabela ne dozvoljava (`zavisnost`) ili strani ključ između šema (`fk`), uvek sa razlogom i rokom. Format je opisan u zaglavlju fajla. Istekao izuzetak ruši `./gradlew test`.
 - **Test modula sa korisnikom samo za njegovu šemu:** posle migracija `TestcontainersConfiguration.korisnikSamoZaSemu(postgres, "<šema>")` pravi korisnika baze, a `vezaKa(postgres, kredencijali)` pokreće aplikaciju kao taj korisnik (Flyway i dalje radi kao vlasnik baze). Korisnik ima i prava na tabelu `platform.event_publication`, jer je registar događaja čita pri startu i upisuje u nju u transakciji modula (T04, §10.1, odluka 62). Primer je `PristupSemiTest`.
-- Provere uskih tačaka poziva (npr. `Users.create_profile` zove samo Auth) dodaju se uz prve pozivaoce (#17).
+- Provere uskih tačaka poziva dodaju se uz prve pozivaoce (#17): `Users.createProfile` zove samo Auth, a `Guild.sharesGuild` samo API sloj (T09).
 
 ## Trajni događaji
 

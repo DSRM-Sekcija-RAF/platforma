@@ -135,7 +135,19 @@ object PravilaZavisnosti {
       .`as`("Users.createProfile sme zvati samo Auth (§8.1, §4.3; uska tačka issue #17)")
       .allowEmptyShould(true)
 
-    return listOf(samoModuli, uOsnovi, samoAplikacijaUOsnovi, osnovaBezModula, createProfileSamoAuth) + samoSvojInternal + samoPrijem + DOZVOLJENO.map { (izvor, dozvoljeni) ->
+    // Uska tačka §10.1: Guild.shares_guild zove samo API sloj (§7.1, §8.1), jer on spaja proveru sa Users.get_profiles.
+    // Tabela §4.3 dozvoljava pozive Guild-a i iz Message-a, File-a i Real-time-a, pa bez ovog pravila i oni smeju.
+    val sharesGuildSamoApi = noClasses().that().resideOutsideOfPackage("$osnova.api..")
+      .should().accessTargetWhere(
+        DescribedPredicate.describe<JavaAccess<*>>("poziva ${osnova}.guild.Guild.sharesGuild") { pristup ->
+          (pristup is JavaMethodCall || pristup is JavaMethodReference) &&
+            pristup.targetOwner.name == "$osnova.guild.Guild" && pristup.name == "sharesGuild"
+        },
+      )
+      .`as`("Guild.sharesGuild sme zvati samo API sloj (§10.1 „Uske tačke poziva”, §7.1, §8.1)")
+      .allowEmptyShould(true)
+
+    return listOf(samoModuli, uOsnovi, samoAplikacijaUOsnovi, osnovaBezModula, createProfileSamoAuth, sharesGuildSamoApi) + samoSvojInternal + samoPrijem + DOZVOLJENO.map { (izvor, dozvoljeni) ->
       val izuzetiCiljevi = izuzeci.filter { it.first == izvor }.map { it.second }.toSet()
       val zabranjeni = DOZVOLJENO.keys - izvor - dozvoljeni - izuzetiCiljevi
       val dogadjaji = DOGADJAJI[izvor].orEmpty()

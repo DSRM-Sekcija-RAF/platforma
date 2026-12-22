@@ -19,6 +19,10 @@ import rs.raf.dsrm.auth.RateLimited
 import rs.raf.dsrm.auth.TokenExpired
 import rs.raf.dsrm.auth.TokenInvalid
 import rs.raf.dsrm.auth.TokenRevoked
+import rs.raf.dsrm.guild.Forbidden
+import rs.raf.dsrm.guild.GuildNotFound
+import rs.raf.dsrm.guild.InviteInvalid
+import rs.raf.dsrm.guild.OwnerCannotLeave
 import rs.raf.dsrm.users.Invalid as UsersInvalid
 
 /**
@@ -62,6 +66,22 @@ class GreskeHandler {
   @ExceptionHandler(AccountDisabled::class)
   fun blokiranNalog(): ResponseEntity<Map<String, Any>> =
     problem(HttpStatus.FORBIDDEN, "account_disabled", "Nalog je blokiran", "Nalog je blokiran i prijava nije moguća.")
+
+  @ExceptionHandler(Forbidden::class)
+  fun zabranjeno(): ResponseEntity<Map<String, Any>> =
+    problem(HttpStatus.FORBIDDEN, "forbidden", "Zabranjeno", "Nemate pravo na ovu radnju.")
+
+  @ExceptionHandler(GuildNotFound::class)
+  fun nemaZajednice(): ResponseEntity<Map<String, Any>> =
+    problem(HttpStatus.NOT_FOUND, "guild_not_found", "Zajednica ne postoji", "Tražena zajednica ne postoji.")
+
+  @ExceptionHandler(OwnerCannotLeave::class)
+  fun vlasnikNeIzlazi(): ResponseEntity<Map<String, Any>> =
+    problem(HttpStatus.CONFLICT, "owner_cannot_leave", "Vlasnik ne može da napusti", "Vlasnik ne može da napusti zajednicu.")
+
+  @ExceptionHandler(InviteInvalid::class)
+  fun nevazeciPoziv(): ResponseEntity<Map<String, Any>> =
+    problem(HttpStatus.GONE, "invite_invalid", "Poziv ne važi", "Poziv ne postoji, istekao je ili je opozvan.")
 
   @ExceptionHandler(EmailTaken::class)
   fun zauzetEmail(): ResponseEntity<Map<String, Any>> =

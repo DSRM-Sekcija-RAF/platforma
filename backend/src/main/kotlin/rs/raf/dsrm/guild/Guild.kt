@@ -1,8 +1,12 @@
 package rs.raf.dsrm.guild
 
+import java.time.Instant
 import java.util.UUID
 
-/** Zajednice i dozvole (§7.2). */
+/**
+ * Zajednice, članstvo, uloge, dozvole i pozivi (§7.2, §8.1). Metode koje menjaju podatke traže transakciju koju je
+ * otvorio API sloj posle brave sesije (§7.2 „Konkurentnost”). Odbijen zahtev baca grešku iz `Greske.kt`.
+ */
 interface Guild {
   /** API prethodno potvrđuje identitet i zaključava sesiju u istoj transakciji. */
   fun create(ownerId: UUID, name: String): CreatedGuild
@@ -15,9 +19,53 @@ interface Guild {
 
   /** Posle brave sesije. Drži deljenu bravu člana do kraja transakcije zaštićenog upisa (§7.2). */
   fun resolveForWrite(userId: UUID, guildId: UUID, action: Permission): Boolean
+
+  /** Nov poziv (§7.2), traži `invite.create`; [expiresAt] `null` znači bez roka. Inače [Forbidden]. */
+  fun createInvite(userId: UUID, guildId: UUID, expiresAt: Instant?): Invite
+
+  /**
+   * Opoziv poziva (§7.2), traži `invite.create` u zajednici poziva. Nepostojeći kod daje [InviteInvalid]. Ponovljen
+   * opoziv i opoziv isteklog poziva uspevaju, a prvo vreme opoziva ostaje.
+   */
+  fun revokeInvite(userId: UUID, code: String)
+
+  /** Ulazak preko poziva (§7.2 „Pridruživanje”), posle brave sesije. Nevažeći poziv daje [InviteInvalid]. */
+  fun join(userId: UUID, code: String): JoinResult
+
+  /** Napuštanje (§7.2), posle brave sesije. Neaktivan član daje [Forbidden], Vlasnik [OwnerCannotLeave]. */
+  fun leave(userId: UUID, guildId: UUID)
+
+  /**
+   * Uklanjanje člana (§7.2), traži `member.manage`. Zajednica koja ne postoji daje [GuildNotFound]. Cilj koji nije
+   * aktivan član ne menja ništa.
+   */
+  fun removeMember(actorId: UUID, guildId: UUID, targetId: UUID)
+
+  /**
+   * Dodela uloge (§7.2), posle brave sesije. [role] je `Administrator` ili `Član` (naziv iz `guild.role.name`);
+   * vraća ulogu iz baze. Ista uloga ne menja ništa. Cilj koji nije aktivan član daje [Forbidden].
+   */
+  fun changeRole(actorId: UUID, guildId: UUID, targetId: UUID, role: String): String
+
+  /** Oba korisnika su aktivni članovi bar jedne iste zajednice (§7.1). Zove ga samo API sloj (§10.1). */
+  fun sharesGuild(userIdA: UUID, userIdB: UUID): Boolean
 }
 
 data class CreatedGuild(val guildId: UUID, val channelId: UUID)
+
+data class Invite(val code: String, val expiresAt: Instant?)
+
+/** [created] je `true` za nov ulazak i povratak iz `left` (201), a `false` za već aktivnog člana (200). */
+data class JoinResult(val guildId: UUID, val role: String, val created: Boolean)
+
+/** member.joined (§5.7). */
+data class MemberJoined(val guildId: UUID, val userId: UUID)
+
+/** member.left (§5.7); [reason] je `left` ili `removed`. */
+data class MemberLeft(val guildId: UUID, val userId: UUID, val reason: String)
+
+/** member.role_changed (§5.7). */
+data class MemberRoleChanged(val guildId: UUID, val userId: UUID)
 
 data class GuildSummary(val guildId: UUID, val name: String)
 

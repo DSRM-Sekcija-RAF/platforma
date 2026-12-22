@@ -21,8 +21,16 @@ class UsersServis(private val jdbc: JdbcTemplate) : Users {
     )
   }
 
-  override fun getProfiles(userIds: List<UUID>): List<Profil> =
-    throw UnsupportedOperationException("T07/Users: get_profiles se uvodi pod failing test")
+  /** Jedan upit po primarnom ključu (§7.1); nepostojeći id se izostavlja. Uveden uz `GET /users/{id}` (T09). */
+  override fun getProfiles(userIds: List<UUID>): List<Profil> {
+    val ids = userIds.distinct()
+    if (ids.isEmpty()) return emptyList()
+    return jdbc.query(
+      "select user_id, display_name from users.profile where user_id in (${ids.joinToString { "?" }})",
+      { red, _ -> Profil(red.getObject("user_id", UUID::class.java), red.getString("display_name")) },
+      *ids.toTypedArray(),
+    )
+  }
 
   /**
    * Pravila za `display_name` (§7.1): bez kontrolnih znakova i preloma reda (i na krajevima),

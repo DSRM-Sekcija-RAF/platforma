@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import RazgovorKanala from './RazgovorKanala'
 // @ts-expect-error — T16a modul je čist .mjs bez tipova; vitest ga učitava direktno
 import { primiNaKanal } from '../revizije.mjs'
@@ -119,5 +119,114 @@ describe('S3/S4 — obrisana poruka bez teksta i priloga', () => {
     expect(screen.queryByText('Poruka je obrisana.')).not.toBeNull()
     expect(screen.queryByText(STARI_TEKST)).toBeNull()
     expect(screen.queryByText(STARI_PRILOG)).toBeNull()
+  })
+})
+
+// S5–S8 — „Učitaj starije”: jedan poziv po kliku, bez dupliranja dok
+// učitavanje traje, starije poruke iznad postojećih, bez dugmeta kad nema
+// više istorije (issue #99, stavka 3).
+// ucitajStarije je kontrolisana funkcija iz testa — NE zove stvarni REST.
+
+// Pomoćna: kanal sa porukama seq 10 i 11 izgrađen kroz T16a primiNaKanal.
+function kanal1011(dodatnaPolja: Record<string, unknown> = {}) {
+  let kanal = { poruke: [], ...dodatnaPolja }
+  kanal = primiNaKanal(kanal, posted(10, 'tekst poruke 10'))
+  kanal = primiNaKanal(kanal, posted(11, 'tekst poruke 11'))
+  return { ...kanal, ...dodatnaPolja }
+}
+
+// S5 — klik na „Učitaj starije” poziva prosleđenu funkciju tačno jednom.
+describe('S5 — klik pokreće jedno učitavanje', () => {
+  it('klik na „Učitaj starije” poziva ucitajStarije tačno jednom', () => {
+    const ucitajStarije = vi.fn().mockResolvedValue(undefined)
+
+    render(
+      <RazgovorKanala kanal={kanal1011({ imaJosIstorije: true })} ucitajStarije={ucitajStarije} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Učitaj starije' }))
+
+    expect(ucitajStarije).toHaveBeenCalledTimes(1)
+  })
+})
+
+// S6 — dok je obećanje učitavanja nerešeno, drugi klik ne duplira poziv;
+// dugme je onemogućeno i prikazuje stanje učitavanja. Posle rešavanja
+// obećanja dugme se vraća na „Učitaj starije”.
+describe('S6 — bez duplog učitavanja dok traje poziv', () => {
+  it('dugme je onemogućeno tokom učitavanja i drugi klik ne dodaje poziv', async () => {
+    let resi: (v: undefined) => void = () => {}
+    const obecanje = new Promise<undefined>((r) => { resi = r })
+    const ucitajStarije = vi.fn().mockReturnValue(obecanje)
+
+    render(
+      <RazgovorKanala kanal={kanal1011({ imaJosIstorije: true })} ucitajStarije={ucitajStarije} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Učitaj starije' }))
+    expect(ucitajStarije).toHaveBeenCalledTimes(1)
+
+    // Dok obećanje nije rešeno: stanje učitavanja, dugme onemogućeno.
+    const uTokom = await screen.findByRole('button', { name: 'Učitavanje…' })
+    expect(uTokom).toHaveProperty('disabled', true)
+
+    fireEvent.click(uTokom)
+    expect(ucitajStarije).toHaveBeenCalledTimes(1)
+
+    // Posle rešavanja obećanja dugme se vraća u normalu.
+    await act(async () => { resi(undefined) })
+    const ponovo = await screen.findByRole('button', { name: 'Učitaj starije' })
+    expect(ponovo).toHaveProperty('disabled', false)
+    expect(ucitajStarije).toHaveBeenCalledTimes(1)
+  })
+})
+
+// S7 — posle ažuriranog stanja starije poruke se pojavljuju iznad
+// postojećih, bez duplikata (redosled 8, 9, 10, 11).
+describe('S7 — starije poruke iznad postojećih', () => {
+  it('posle učitavanja vidljiv redosled je 8, 9, 10, 11 bez duplikata', async () => {
+    const ucitajStarije = vi.fn().mockResolvedValue(undefined)
+    const pocetni = kanal1011({ imaJosIstorije: true })
+
+    const { rerender } = render(
+      <RazgovorKanala kanal={pocetni} ucitajStarije={ucitajStarije} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Učitaj starije' }))
+    await act(async () => {})
+
+    // Novo stanje kanala: starije seq 8 i 9 uz postojeće 10 i 11.
+    let azuriran = { poruke: [], imaJosIstorije: true }
+    azuriran = primiNaKanal(azuriran, posted(8, 'tekst poruke 8'))
+    azuriran = primiNaKanal(azuriran, posted(9, 'tekst poruke 9'))
+    azuriran = primiNaKanal(azuriran, posted(10, 'tekst poruke 10'))
+    azuriran = primiNaKanal(azuriran, posted(11, 'tekst poruke 11'))
+
+    rerender(<RazgovorKanala kanal={azuriran} ucitajStarije={ucitajStarije} />)
+
+    const redovi = screen.getAllByRole('listitem')
+    expect(redovi).toHaveLength(4)
+    expect(redovi[0].textContent).toContain('tekst poruke 8')
+    expect(redovi[1].textContent).toContain('tekst poruke 9')
+    expect(redovi[2].textContent).toContain('tekst poruke 10')
+    expect(redovi[3].textContent).toContain('tekst poruke 11')
+  })
+})
+
+// S8 — kada imaJosIstorije === false, novo učitavanje nije dostupno:
+// dugme postoji ali je onemogućeno, a pokušaj klika ne poziva funkciju.
+describe('S8 — bez dostupnog učitavanja kad nema istorije', () => {
+  it('dugme je onemogućeno i klik ne poziva ucitajStarije', () => {
+    const ucitajStarije = vi.fn().mockResolvedValue(undefined)
+
+    render(
+      <RazgovorKanala kanal={kanal1011({ imaJosIstorije: false })} ucitajStarije={ucitajStarije} />,
+    )
+
+    const dugme = screen.getByRole('button', { name: 'Učitaj starije' })
+    expect(dugme).toHaveProperty('disabled', true)
+
+    fireEvent.click(dugme)
+    expect(ucitajStarije).not.toHaveBeenCalled()
   })
 })

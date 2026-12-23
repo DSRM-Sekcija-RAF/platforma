@@ -76,3 +76,48 @@ describe('S11 — bez mutacije ulaza', () => {
     expect(redovi[0].textContent).toContain('tekst poruke 1')
   })
 })
+
+// S3/S4 — obrisana poruka ostaje vidljiv red „Poruka je obrisana.”; stari
+// tekst i stari prilozi se nikad ne vraćaju (issue #99, stavka 2).
+// Stanje se gradi ISKLJUČIVO kroz T16a primiNaKanal:
+//   1. rest.snapshot uvodi m2 (rev 0) sa starim tekstom i prilogom;
+//   2. snimak brisanja rev 2 koji i dalje NOSI stari tekst/prilog — po §7.3
+//      klijent ne sme da veruje sadržaju obrisanog snimka;
+//   3. zakasnela message.edited rev 1 sa starim tekstom — ignoriše se;
+//   4. stariji rest.snapshot rev 0 sa starim tekstom/prilogom — ignoriše se.
+const STARI_TEKST = 'stara poruka koja ne sme da se vrati'
+const STARI_PRILOG = 'materijal-koji-ne-sme-da-se-vidi.pdf'
+
+function snimakM2(revision: number, deleted: boolean) {
+  return {
+    type: 'rest.snapshot',
+    message: {
+      id: 'm2',
+      seq: 2,
+      revision,
+      deleted,
+      body: STARI_TEKST,
+      attachments: [{ name: STARI_PRILOG }],
+    },
+  }
+}
+
+describe('S3/S4 — obrisana poruka bez teksta i priloga', () => {
+  it('ostaje jedan red „Poruka je obrisana.”, bez starog teksta i priloga', () => {
+    // primiNaKanal dolazi iz čistog .mjs modula (bez tipova) — kanal je any.
+    let kanal = primiNaKanal({ poruke: [] }, snimakM2(0, false)) // uvođenje
+    kanal = primiNaKanal(kanal, snimakM2(2, true))           // brisanje rev 2
+    kanal = primiNaKanal(kanal, {                             // zakasnela izmena
+      type: 'message.edited', message_id: 'm2', revision: 1, body: STARI_TEKST,
+    })
+    kanal = primiNaKanal(kanal, snimakM2(0, false))          // stariji snimak
+
+    render(<RazgovorKanala kanal={kanal} ucitajStarije={vi.fn()} />)
+
+    const redovi = screen.getAllByRole('listitem')
+    expect(redovi).toHaveLength(1)
+    expect(screen.queryByText('Poruka je obrisana.')).not.toBeNull()
+    expect(screen.queryByText(STARI_TEKST)).toBeNull()
+    expect(screen.queryByText(STARI_PRILOG)).toBeNull()
+  })
+})

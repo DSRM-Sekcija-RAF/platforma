@@ -26,9 +26,19 @@ export interface Kanal {
 interface Props {
   kanal: Kanal
   ucitajStarije?: () => void | Promise<void>
+  // T16c, stavka 4 — opciono stanje veze; status se prikazuje samo kad
+  // je prop prosleđen, da raniji testovi ostanu netaknuti.
+  veza?: 'povezano' | 'prekinuto' | 'nadoknada'
 }
 
-export default function RazgovorKanala({ kanal, ucitajStarije }: Props) {
+// Tekst statusa po stanju veze — promena statusa ne dira poruke.
+const STATUS_VEZE = {
+  povezano: 'Veza je uspostavljena.',
+  prekinuto: 'Veza je prekinuta.',
+  nadoknada: 'Nadoknada je u toku.',
+} as const
+
+export default function RazgovorKanala({ kanal, ucitajStarije, veza }: Props) {
   // Kratkoročno stanje dok prosleđena funkcija traje; poruke se ne čuvaju.
   const [ucitavanjeU, setUcitavanjeU] = useState(false)
 
@@ -59,6 +69,8 @@ export default function RazgovorKanala({ kanal, ucitajStarije }: Props) {
     </button>
   )
 
+  const status = veza ? <p role="status">{STATUS_VEZE[veza]}</p> : null
+
   if (sortirane.length === 0) {
     return <p>Još nema poruka.</p>
   }
@@ -66,6 +78,7 @@ export default function RazgovorKanala({ kanal, ucitajStarije }: Props) {
   return (
     <div>
       {dugme}
+      {status}
       <ul>
         {sortirane.map((p) => (
           <li key={p.id}>{p.deleted ? 'Poruka je obrisana.' : p.body}</li>

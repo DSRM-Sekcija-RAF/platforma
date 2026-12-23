@@ -230,3 +230,89 @@ describe('S8 — bez dostupnog učitavanja kad nema istorije', () => {
     expect(ucitajStarije).not.toHaveBeenCalled()
   })
 })
+
+// S9/S10 — stanje veze: pri prekidu poruke ostaju vidljive; prikaz razlikuje
+// povezano/prekinuto/nadoknadu; po povratku bez duplikata (issue #99, stavka 4).
+// Komponenta dobija opcioni prop `veza`: 'povezano' | 'prekinuto' | 'nadoknada'.
+// Status je semantički dostupan preko uloge `status`.
+
+// Pomoćna: kanal sa porukama seq 1, 2, 3 izgrađen kroz T16a primiNaKanal.
+function kanal123() {
+  let kanal = { poruke: [] }
+  kanal = primiNaKanal(kanal, posted(1, 'tekst poruke 1'))
+  kanal = primiNaKanal(kanal, posted(2, 'tekst poruke 2'))
+  kanal = primiNaKanal(kanal, posted(3, 'tekst poruke 3'))
+  return kanal
+}
+
+// Pomoćna: render sa veza prop-om. Prop `veza` još ne postoji u tipu komponente
+// (RED faza), pa se prosleđuje van provere tipova — semantički ugovor je isti.
+function renderSaVezom(kanal: unknown, veza: string) {
+  const props: any = { kanal, ucitajStarije: vi.fn(), veza }
+  return render(<RazgovorKanala {...props} />)
+}
+
+// S9 — pri prekidu veze postojeće poruke ostaju vidljive; status pokazuje
+// „Veza je prekinuta.”; lista se ne resetuje.
+describe('S9 — prekid veze ne uklanja poruke', () => {
+  it('posle prekida sve tri poruke ostaju vidljive uz status „Veza je prekinuta.”', () => {
+    const kanal = kanal123()
+
+    const { rerender } = renderSaVezom(kanal, 'povezano')
+    expect(screen.getByRole('status')).toHaveProperty('textContent', 'Veza je uspostavljena.')
+
+    const props: any = { kanal, ucitajStarije: vi.fn(), veza: 'prekinuto' }
+    rerender(<RazgovorKanala {...props} />)
+
+    // Status pokazuje prekid.
+    expect(screen.getByRole('status')).toHaveProperty('textContent', 'Veza je prekinuta.')
+
+    // Sve tri poruke ostaju — lista se ne resetuje.
+    const redovi = screen.getAllByRole('listitem')
+    expect(redovi).toHaveLength(3)
+    expect(redovi[0].textContent).toContain('tekst poruke 1')
+    expect(redovi[1].textContent).toContain('tekst poruke 2')
+    expect(redovi[2].textContent).toContain('tekst poruke 3')
+    expect(screen.queryByText('Još nema poruka.')).toBeNull()
+  })
+})
+
+// S10 — prikaz razlikuje sva tri stanja veze; po povratku veze prikazuje
+// ažurirano stanje (nova seq 4) bez duplikata (ponovljena seq 3 ne dodaje red);
+// poruke ne nestaju ni u jednom trenutku smene statusa.
+describe('S10 — smena stanja veze i povratak bez duplikata', () => {
+  it('statusi se smenjuju, a po povratku redovi su 1, 2, 3, 4 bez petog reda', () => {
+    const kanal = kanal123()
+
+    const { rerender } = renderSaVezom(kanal, 'povezano')
+    expect(screen.getByRole('status')).toHaveProperty('textContent', 'Veza je uspostavljena.')
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+
+    const rerenderSa = (k: unknown, veza: string) => {
+      const props: any = { kanal: k, ucitajStarije: vi.fn(), veza }
+      rerender(<RazgovorKanala {...props} />)
+    }
+
+    rerenderSa(kanal, 'prekinuto')
+    expect(screen.getByRole('status')).toHaveProperty('textContent', 'Veza je prekinuta.')
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+
+    rerenderSa(kanal, 'nadoknada')
+    expect(screen.getByRole('status')).toHaveProperty('textContent', 'Nadoknada je u toku.')
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+
+    // Povratak veze uz ažurirano stanje: nova seq 4 i ponovljena stara seq 3.
+    let azuriran = primiNaKanal(kanal, posted(4, 'tekst poruke 4'))
+    azuriran = primiNaKanal(azuriran, posted(3, 'tekst poruke 3')) // duplikat starog
+
+    rerenderSa(azuriran, 'povezano')
+    expect(screen.getByRole('status')).toHaveProperty('textContent', 'Veza je uspostavljena.')
+
+    const redovi = screen.getAllByRole('listitem')
+    expect(redovi).toHaveLength(4) // ponovljena seq 3 ne sme napraviti peti red
+    expect(redovi[0].textContent).toContain('tekst poruke 1')
+    expect(redovi[1].textContent).toContain('tekst poruke 2')
+    expect(redovi[2].textContent).toContain('tekst poruke 3')
+    expect(redovi[3].textContent).toContain('tekst poruke 4')
+  })
+})

@@ -93,7 +93,8 @@ export function napraviKlijent(opcije: OpcijeKlijenta): Klijent {
       const odgovor = await opcije.transport({
         metoda: 'POST',
         putanja: '/auth/login',
-        telo: { email, lozinka },
+        // Ugovor §7.1: telo je { email, password } — engleski ključevi u API-ju.
+        telo: { email, password: lozinka },
       })
       const telo = odgovor.telo as { access_token?: string } | undefined
       if (odgovor.status === 200 && telo?.access_token) {
@@ -115,10 +116,22 @@ export function napraviKlijent(opcije: OpcijeKlijenta): Klijent {
     },
     // S1: istekao token → jedna obnova → zahtev ponovljen sa novim tokenom.
     zahtevaj: async (metoda, putanja, telo) => {
+      // S9: token koji nosi ovaj zahtev — ako se između slanja i 401 odgovora
+      // sesija već obnovila (neko drugi je završio obnovu), ne pokrećemo novu:
+      // ponovimo zahtev sa trenutnim tokenom iz stanja.
+      const poslanToken = opcije.stanje.accessToken
       let odgovor = await posalji(metoda, putanja, telo)
       if (odgovor.status === 401 && odgovor.greska === 'token_expired') {
-        if (await obnovi()) {
+        const trenutni = opcije.stanje.accessToken
+        const vecObnovljena = trenutni !== null && trenutni !== poslanToken
+        if (vecObnovljena || (await obnovi())) {
           odgovor = await posalji(metoda, putanja, telo)
+          // S10: opoziv može stići i na PONOVLJENI zahtev (posle uspešne
+          // obnove) — bez ovog drugi odgovor pada u generičku grešku i
+          // sesija ostaje živa, suprotno §9.5 (opozvana sesija → prijava).
+          if (odgovor.status === 401 && odgovor.greska === 'token_revoked') {
+            uglaviSesiju()
+          }
         } else {
           uglaviSesiju()
         }

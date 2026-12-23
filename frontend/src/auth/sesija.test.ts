@@ -174,4 +174,79 @@ describe('T11a · obnova sesije u klijentu', () => {
     expect(odjava).toBe(0)
     expect(brojPozivaNa(pozivi, '/auth/refresh')).toBe(0)
   })
+
+  // S8 — nalaz dodatne provere: ugovor §7.1 trazi polje "password" u telu
+  // prijave, a postojeci testovi ga ne proveravaju (testni transport daje
+  // uspeh nezavisno od tela). Dokazuje se tacno telo zahteva.
+  it('S8: prijava salje telo { email, password } po ugovoru §7.1', async () => {
+    const { transport, pozivi } = transportSa(() => ({ status: 200, telo: { access_token: 'NOVI' } }))
+    const stanje: StanjeSesije = { accessToken: null }
+    const k = napraviKlijent({ transport, stanje, naOdjava: () => {} })
+
+    const ishod = await k.prijavi('a@b.rs', 'lozinka-123')
+
+    expect(ishod).toEqual({ ok: true })
+    expect(pozivi).toHaveLength(1)
+    expect(pozivi[0].metoda).toBe('POST')
+    expect(pozivi[0].putanja).toBe('/auth/login')
+    expect(pozivi[0].telo).toEqual({ email: 'a@b.rs', password: 'lozinka-123' })
+  })
+
+  // S9 — nalaz dodatne provere: drugi zahtev dobije 401 token_expired
+  // TEK NAKON sto je obnova prvog zavrsena. Klijent vec ima novi token,
+  // pa ne sme jos jednu obnovu — oba zahteva koriste rezultat iste.
+  // (S1 pokriva slucaj kad oba 401 stignu DOK obnova traje.)
+  it('S9: 401 stigne posle zavrsene obnove → bez druge obnove, zahtev se ponovi novim tokenom', async () => {
+    // Drzimo 401 odgovor drugog zahteva zatvorenim dok prvi ne zavrsi obnovu.
+    let pusti401!: (o: Odgovor) => void
+    const kasni401 = new Promise<Odgovor>((res) => { pusti401 = res })
+    const { transport, pozivi } = transportSa((z) => {
+      if (z.putanja === '/auth/refresh') return { status: 200, telo: { access_token: 'NOVI' } }
+      if (z.token === 'STARI' && z.putanja === '/channels') return kasni401
+      if (z.token === 'STARI') return { status: 401, greska: 'token_expired' }
+      return { status: 200, telo: { ok: true } }
+    })
+    const stanje = ulogovano()
+    const k = napraviKlijent({ transport, stanje, naOdjava: () => {} })
+
+    // Drugi zahtev odlazi sa STARI tokenom (poslat pre obnove prvog).
+    const p2 = k.zahtevaj('GET', '/channels')
+    await Promise.resolve()
+    expect(brojPozivaNa(pozivi, '/channels')).toBe(1)
+
+    // Prvi zahtev: 401 → obnova → ponovljen i uspeh; obnova je zavrsena.
+    const r1 = await k.zahtevaj('GET', '/guilds')
+    expect(r1).toEqual({ ok: true, telo: { ok: true } })
+    expect(stanje.accessToken).toBe('NOVI')
+
+    // Tek sada stize 401 drugog zahteva — klijent vec ima novi token.
+    pusti401({ status: 401, greska: 'token_expired' })
+    const r2 = await p2
+
+    expect(r2).toEqual({ ok: true, telo: { ok: true } })
+    expect(brojPozivaNa(pozivi, '/auth/refresh')).toBe(1) // ista obnova, ne druga
+    expect(brojPozivaNa(pozivi, '/channels')).toBe(2) // original + ponovljen
+  })
+
+  // S10 — nalaz dodatne provere: token_revoked na PONOVLJENOM zahtevu
+  // (posle uspesne obnove) — sesija se brise i poziva se povratak na prijavu.
+  it('S10: token_revoked na ponovljenom zahtevu posle obnove → brisanje stanja i odjava', async () => {
+    const { transport, pozivi } = transportSa((z) => {
+      if (z.putanja === '/auth/refresh') return { status: 200, telo: { access_token: 'NOVI' } }
+      return z.token === 'STARI'
+        ? { status: 401, greska: 'token_expired' }
+        : { status: 401, greska: 'token_revoked' }
+    })
+    const stanje = ulogovano()
+    let odjava = 0
+    const k = napraviKlijent({ transport, stanje, naOdjava: () => { odjava++ } })
+
+    const r = await k.zahtevaj('GET', '/guilds')
+
+    expect(r.ok).toBe(false)
+    expect(stanje.accessToken).toBeNull()
+    expect(odjava).toBe(1)
+    expect(brojPozivaNa(pozivi, '/auth/refresh')).toBe(1)
+    expect(brojPozivaNa(pozivi, '/guilds')).toBe(2) // original + ponovljen
+  })
 })

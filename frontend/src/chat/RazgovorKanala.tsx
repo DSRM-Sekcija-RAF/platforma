@@ -32,7 +32,7 @@ export default function RazgovorKanala({ kanal }: Props) {
   return (
     <ul>
       {sortirane.map((p) => (
-        <li key={p.id}>{p.body}</li>
+        <li key={p.id}>{p.deleted ? 'Poruka je obrisana.' : p.body}</li>
       ))}
     </ul>
   )

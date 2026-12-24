@@ -23,7 +23,7 @@ Na [tabli zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1) svaki �
 
 | Tema | Uputstvo |
 |---|---|
-| Izbor tiketa i zavisnosti | [Raspodela i svih 47 tiketa](docs/roadmap-mvp.md) · [Kako se ažurira tabla](docs/nacin-rada.md) |
+| Izbor tiketa i zavisnosti | [Raspodela i zavisnosti svih MVP tiketa](docs/roadmap-mvp.md) · [Kako se ažurira tabla](docs/nacin-rada.md) |
 | Kloniranje, prvi test i nastavak posle spajanja | [Lokalni početak — konkretni koraci za svih osmoro](docs/lokalni-pocetak.md) |
 | Kada završiti tiket i gde zabeležiti dodatne primedbe | [Granice pregleda](docs/nacin-rada.md#kada-je-tiket-završen) |
 | Koliko primera izabrati i šta pokazati na sesiji | [Razumljivi testovi](docs/razumljivi-testovi.md) · Već prikazani rad se ne izlaže ponovo. |

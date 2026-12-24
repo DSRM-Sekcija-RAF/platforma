@@ -31,19 +31,19 @@ Na početnoj sesiji fiksirati putanje iz §4.4, komandne alate i redosled migrac
 
 | Kada je osnova spremna | Poslovi koje vredi raspodeliti istovremeno |
 |---|---|
-| Posle T07 i T08 | T11b može da poveže ekrane za naloge sa stvarnim backendom, dok drugi frontend student može preuzeti T16b za nadoknadu razgovora. Oba imaju samostalni dokaz pre pune integracije T11 i T16. |
+| Posle T06 i T11a za prijavu, odnosno T08, T10 i T16c za navigaciju | T11c i T11d se rade paralelno. T11b koristi T11c kada stigne T07. T11 povezuje T11b i T11d sa zajednicama i kanalima iz T09 i T10. |
 | Posle T08 | T09 (članstvo), T10 (kanali) i T17 (folderi) mogu različitim backend studentima. Na sesiji dogovoriti različite fajlove servisa i migracija u modulu Guild. Trku između uklanjanja i brisanja proverava poseban T10b kada su obe operacije dostupne. |
 | Posle članstva, kanala, foldera i adaptera | T12 (poruke) i T18 (otpremanje) mogu teći uporedo sa T11 (frontend). Ako je po jednom od ovih složenijih tokova potreban par, jedan student vodi implementaciju servisa, drugi vodi određene scenarije integracionih testova. |
 | Kada postoje poruke i otpremanje | T13 i T19 razvijaju se uporedo. Posle T19 odvojiti T20 (oporavak) i T21 (preuzimanje i brisanje resursa). Oba koriste proverenu operaciju čišćenja iz T20a. |
 | Kada su spremni Message, File i WS | T22, T23 i T24 mogu odvojeno čim svaki ispuni svoje prethodnike. T15 i T16 mogu uzeti različiti frontend studenti. T26 pripremiti paralelno sa završnim UI radom kada su dostupne stvarne rute. Na kraju se rad sužava na T25, T27 i T28. |
 
-Primer kasnije podele sa tri spremna backend tiketa: B3 i B4 u T09 podele članstvo i konkurentne testove, B1 i B5 u T10 podele operacije kanala i brisanje zajednice, a B2 i B6 u T17 podele stablo foldera i proveru prava. Na frontendu F1 može raditi T11b, a F2 T16b. Svaki par dogovara granicu fajlova i spaja svoj zajednički PR. Ovakva podela ima smisla samo ako su ove kartice zaista spremne i njihovi učesnici mogu raditi istovremeno.
+Primer kasnije podele sa tri spremna backend tiketa: B3 i B4 u T09 podele članstvo i konkurentne testove, B1 i B5 u T10 podele operacije kanala i brisanje zajednice, a B2 i B6 u T17 podele stablo foldera i proveru prava. Na frontendu F1 može raditi T11c, a F2 T16b. Svaki par dogovara granicu fajlova i spaja svoj zajednički PR. Ovakva podela ima smisla samo ako su ove kartice zaista spremne i njihovi učesnici mogu raditi istovremeno.
 
 Ako je manje spremnih kartica nego ljudi, tim proverava može li se iz sledećeg tiketa izdvojiti trajan deo sa sopstvenim testom. Tim tada dodaje novu karticu i povezuje je kao prethodnika integracionog tiketa. Ako je jedini smisleni posao zajedničko izvršavanje jednog scenarija, na tom scenariju radi par ili, izuzetno, troje članova. Raspored ne zahteva osam paralelnih grana tokom završne demonstracije.
 
 ## Procena roka od tri do četiri nedelje
 
-Prethodne tri kolone služe raspodeli paralelnog rada. Za pokušaj završetka u četiri nedelje, nosioci spajaju spremne PR-ove u `dev` tokom nedelje, a članovi mogu odmah da preuzmu otključane kartice. Za ubrzani ritam preporučuje se zajednički pregled napretka svakog ili svakog drugog dana. Mentor može spojiti proverenog kandidata u `main` čim povezani tok radi i prođu provere izdanja. Spajanje u `dev` otključava naredne implementacione tikete. Ako se završi samo osam kartica nedeljno, posle tri nedelje ostaju 23 od 47. Među preostalim karticama postoji lanac od osam uzastopnih završetaka, od kanala (T10) do provere pilota (T28).
+Prethodne tri kolone služe raspodeli paralelnog rada. Za pokušaj završetka u četiri nedelje, nosioci spajaju spremne PR-ove u `dev` tokom nedelje, a članovi mogu odmah da preuzmu otključane kartice. Za ubrzani ritam preporučuje se zajednički pregled napretka svakog ili svakog drugog dana. Mentor može spojiti proverenog kandidata u `main` čim povezani tok radi i prođu provere izdanja. Spajanje u `dev` otključava naredne implementacione tikete. Ako se završi samo osam kartica nedeljno, posle tri nedelje ostaje 26 od 50. Među preostalim karticama postoji lanac od osam uzastopnih završetaka, od kanala (T10) do provere pilota (T28).
 
 Osam studenata sa po tri sata na sesiji i tri do šest sati kod kuće ima ukupno 48–72 studentska sata nedeljno. Za četiri nedelje to je 192–288 sati, od čega 48–72 sata pripada dvoma na frontendu. U te sate ulaze i upoznavanje sa alatima, dogovor o scenarijima, integracija, pregled i demonstracija. Broj kartica pomaže pri računanju potrebnog tempa, ali one imaju različit obim.
 
@@ -80,7 +80,8 @@ Isporučiti jednu Kotlin aplikaciju, proverene verzije Spring Boot-a i Modulith-
 
 **T02 · Pokrenuti veb-klijent i njegov prvi test**  
 **Prethodnici** — nema. **Izvor** — §3.1–3.2, §8.2, odluka 32.  
-**Proveri posle spajanja** — T03, T11a, T15a, T16b, T24a, T25a, T26a.  
+**Proveri posle spajanja** — T03, T11a, T15a, T16b, T16c, T24a, T25a, T26a.
+
 Izabrati i obrazložiti minimalan frontend stek unutar dogovorenog okvira ako izbor još nije napravljen. Isporučiti jednu aplikaciju, test-runner i komande za razvoj i izgradnju. Iz čistog klona test pokreće početni ekran. Promena teme i jezika preživljava ponovno učitavanje u istom pregledaču. Statički izlaz se može poslužiti preko proxy-ja iz T26.
 
 **T03 · Uključiti izvršive arhitektonske provere u CI**  
@@ -116,7 +117,8 @@ Isporučiti migracije auth/users i mali SQL regresioni test. U praznim šemama d
 
 **T06 · Registrovati nalog i prijaviti uređaj**  
 **Prethodnici** — T01, T06a. **Izvor** — §6.3–6.4, §7.1, §8.2, §9.  
-**Proveri posle spajanja** — T07, T08.  
+**Proveri posle spajanja** — T07, T08, T11c.
+
 Registracija upisuje nalog i profil u istoj transakciji pozivom Auth → Users. Neuspeh profila poništava nalog. Prijava proverava Argon2id, status naloga i ograničenje brzine. Proveriti duplikat adrese, neuspelu prijavu, blokiran nalog sa ispravnom lozinkom (403 account_disabled), prag 429 i svojstva izdatog JWT-a i refresh kolačića. Posle uspešne provere lozinke proveriti trenutno stanje pod bravom reda naloga u transakciji upisa sesije (§7.1). Isporučiti verify_access, check_session i lock_session_for_write iz §8.1 sa PostgreSQL testom nad aktivnom i već opozvanom sesijom. Tako Guild može početi uz T07. Uspostaviti zajednički format REST greške i proveriti ga na stvarnoj ruti. Prema odluci 61 proveriti i registraciju bez sesije (201), prijavu sa trajnim kolačićem (200), granice dužina i NFC, razlikovanje 400/401, pragove za adresu i IP sa vremenom čekanja i odbijanje neispravnog tokena pre pristupa bazi.
 
 **T07 · Obnavljati i opozivati sesije, uređivati sopstveni profil**  
@@ -135,7 +137,8 @@ U paketu Guild isporučiti zajedničku implementaciju provere dozvola i tabelarn
 
 **T08 · Napraviti zajednicu sa kanalom „opšte” i proverom dozvola**  
 **Prethodnici** — T04, T06, T08a. **Izvor** — §6.5, §7.2, §8.1–8.2, odluke 23–26, 40, 44.  
-**Proveri posle spajanja** — T09, T10, T17.  
+**Proveri posle spajanja** — T09, T10, T11d, T17.
+
 Kreiranje atomarno pravi zajednicu, tri uloge, članstvo Vlasnika, početni kanal i propisane događaje. Lista prikazuje samo zajednice korisnika. Implementirati jedinstvenu tabelu dozvola, resolve za čitanja i resolve_for_write u transakciji za upise. Testirati istog korisnika sa različitim ulogama u dve zajednice i gubitak dozvole neposredno pre upisa.
 
 **T09 · Upravljati pozivima, članstvom, ulogama i vidljivošću profila**  
@@ -154,31 +157,51 @@ Obuhvatiti izdavanje i opoziv poziva, join, dodelu uloge, napuštanje i uklanjan
 
 **T10 · Upravljati kanalima i trajno obrisati zajednicu**  
 **Prethodnici** — T08. **Izvor** — §5.7, §6.5, §7.2, §8.2, odluke 45, 53.  
-**Proveri posle spajanja** — T10b, T11, T12, T20.  
+**Proveri posle spajanja** — T10b, T11, T11d, T12, T20.
+
 Lista, kreiranje, preimenovanje, promena pozicije i brisanje kanala poštuju uloge. Vlasnik može trajno da obriše zajednicu uz potvrdu. Događaji se objavljuju u istoj transakciji. Isporučiti get_channel i lock_channel_for_write. U T10 proveriti brisanje i izolaciju same operacije. Zajedničku trku sa uklanjanjem člana iz T09 proverava T10b. Dokaz da potrošači do kraja čiste svoje podatke daju T12, T20 i T27.
 
 **T11a · Obnoviti sesiju u klijentu i ponoviti zahtev**  
 **Prethodnici** — T02. **Izvor** — §7.1, §8.2, §9.5.  
-**Proveri posle spajanja** — T11b.  
-Implementirati klijentski sloj autentifikacije. Test sa kontrolisanim HTTP odgovorima pokreće dva zahteva sa isteklim tokenom. Oba nastavljaju posle jedne obnove. Posle token_revoked klijent čisti stanje i vraća ekran za prijavu. Pri prijavi sa account_disabled prikazati blokadu. Pri invalid_credentials prikazati generičku grešku i ne slati refresh. Ni odgovor `401 token_invalid` na zaštićen zahtev ne pokreće obnovu (odluka 61). Na zaštićenoj ruti 403 forbidden zadržava važeću sesiju i prikazuje „Nemate pristup”. Testni transport ostaje u testovima. T11 potvrđuje ponašanje sa pravim serverom.
+**Proveri posle spajanja** — T11b, T11c.
+
+Implementirati klijentski sloj autentifikacije. Test sa kontrolisanim HTTP odgovorima pokreće dva zahteva sa isteklim tokenom. Oba nastavljaju posle jedne obnove. Posle token_revoked klijent čisti stanje i vraća ekran za prijavu. Pri prijavi sa account_disabled prikazati blokadu. Pri invalid_credentials prikazati generičku grešku i ne slati refresh. Ni odgovor `401 token_invalid` na zaštićen zahtev ne pokreće obnovu (odluka 61). Na zaštićenoj ruti 403 forbidden zadržava važeću sesiju i prikazuje „Nemate pristup”. Testni transport ostaje u testovima. T11c povezuje prijavu, T11b proverava sesije sa pravim serverom, a T11 koristi taj tok.
+
+**T11c · Ekrani za registraciju i prijavu**
+
+**Prethodnici** — T06, T11a. **Izvor** — §7.1, §8.2, §9.5, odluka 61.
+
+**Proveri posle spajanja** — T11b.
+
+[Tiket #115](https://github.com/DSRM-Sekcija-RAF/platforma/issues/115) · U pregledaču poveži obrasce sa stvarnim rutama T06 i klijentom T11a. Registracija (201 bez tela) vodi do prijave. Uspešna prijava ima vidljivu potvrdu, a pogrešna lozinka omogućava novi pokušaj. Sačuvaj temu i jezik. T11c povezuje prikaz u `App.tsx` i po potrebi podešava lokalni HTTP pristup. Ne čeka T07. Profil, uređaji i obnova sa serverom su u T11b.
 
 **T11b · Uvezati ekrane naloga i uređaja sa stvarnim serverom**  
-**Prethodnici** — T07, T11a. **Izvor** — §7.1, §8.2, §9.5.  
+**Prethodnici** — T07, T11a, T11c. **Izvor** — §7.1, §8.2, §9.5.
+
 **Proveri posle spajanja** — T11.  
 **Počni od primera.** Posle registracije vidiš prijavu. Na dva prijavljena uređaja izmeni profil, pa opozovi jedan uređaj. Drugi ostaje prijavljen.
 
 **Posebne provere i postojeći dokazi.** Pokaži tok sa stvarnim serverom. Ponovo koristi provere obnove iz T11a i sesija iz T07.
 
-**Ugovor i kriterijumi.** U pregledaču registrovati korisnika, prijaviti dva uređaja, izmeniti sopstveni profil i opozvati jednu sesiju. Sačuvati dokaz da drugi uređaj i dalje radi. Proveriti da registracija (201, prazno telo) vodi do zasebne prijave. T11 koristi ove ekrane i preuzima korisnika od prijave do zajednice i poziva.
+**Ugovor i kriterijumi.** Preuzmi gotove ekrane za registraciju i prijavu iz T11c (#115). Ovde ih poveži sa profilom, uređajima i upravljanjem sesijama iz T07. Proveri povezani tok bez ponovne izrade obrazaca i njihovih testova. U pregledaču registrovati korisnika, prijaviti dva uređaja, izmeniti sopstveni profil i opozvati jednu sesiju. Sačuvati dokaz da drugi uređaj i dalje radi. Proveriti da registracija (201, prazno telo) vodi do zasebne prijave. T11 koristi ove ekrane i preuzima korisnika od prijave do zajednice i poziva.
+
+**T11d · Prikaz i navigacija kroz zajednice i kanale**
+
+**Prethodnici** — T08, T10, T16c. **Izvor** — §3.1, §7.2, §8.2, odluka 63.
+
+**Proveri posle spajanja** — T11.
+
+[Tiket #116](https://github.com/DSRM-Sekcija-RAF/platforma/issues/116) · U `frontend/src/navigation/` napravi zaseban bočni meni. Izaberi zajednicu i kanal, prikaži `RazgovorKanala` iz T16c i promeni zajednicu bez zadržavanja prethodnog razgovora. Jasno prikaži prazne liste. Komponenta prima podatke prema T08 i T10, uz probne podatke samo u testovima. Može se razvijati paralelno sa T11c bez izmene `App.tsx`. Povezivanje sa živim listama pripada T11, a poruke sa servera T16.
 
 **T11 · Proći kroz prijavu i upravljanje zajednicama u pregledaču**  
-**Prethodnici** — T11b, T09, T10. **Izvor** — §7.1–7.2, §8.2, §9.5–9.6, slučajevi upotrebe.  
+**Prethodnici** — T11b, T09, T10, T11d. **Izvor** — §7.1–7.2, §8.2, §9.5–9.6, slučajevi upotrebe.
+
 **Proveri posle spajanja** — T15, T16, T24.  
 **Počni od primera.** U jednom prozoru napravi zajednicu i poziv. U drugom uđi pomoću poziva. Pokaži šta se promeni kad član izađe ili Vlasnik potvrdi brisanje.
 
 **Posebne provere i postojeći dokazi.** Proveri rad sa zajednicama i kanalima kroz pregledač. Za prijavu i opoziv iskoristi T11b, a za obnovu T11a. Upravljanje članovima sa liste pripada T15.
 
-**Ugovor i kriterijumi.** Korisnik registruje nalog, prijavljuje se, uređuje profil, pregleda i opoziva uređaj. Access token ostaje u memoriji, obnova je serijska. U dva odvojena profila pregledača pokazati kreiranje zajednice, upravljanje pozivom, ulazak drugog člana, promenu zajednice i upravljanje kanalima. Prikazati i napuštanje zajednice i brisanje uz potvrdu Vlasnika. Biranje drugog člana sa stvarne liste, promenu njegove uloge i uklanjanje realizuje T15.
+**Ugovor i kriterijumi.** Poveži ekrane iz T11b (#30) i navigaciju iz T11d (#116) sa stvarnim podacima prijavljenog korisnika. Iskoristi gotove komponente. Ovde se proverava celina, uključujući promenu zajednice i izbor kanala. Razgovor uživo pripada T16 (#42). Korisnik registruje nalog, prijavljuje se, uređuje profil, pregleda i opoziva uređaj. Access token ostaje u memoriji, obnova je serijska. U dva odvojena profila pregledača pokazati kreiranje zajednice, upravljanje pozivom, ulazak drugog člana, promenu zajednice i upravljanje kanalima. Prikazati i napuštanje zajednice i brisanje uz potvrdu Vlasnika. Biranje drugog člana sa stvarne liste, promenu njegove uloge i uklanjanje realizuje T15.
 
 ## Komunikacija
 
@@ -240,13 +263,22 @@ Napraviti ekran članova sa listom, prisustvom i komandama po ulozi, uz kontroli
 
 **T16a · Primeniti REST snimak i WS izmene na stanje razgovora**  
 **Prethodnici** — nema. **Izvor** — §5.9, §7.3, §9.5, odluka 46.  
-**Proveri posle spajanja** — T16b.  
+**Proveri posle spajanja** — T16b, T16c.
+
 Isporučiti funkciju koju će koristiti stvarni frontend i testove sa ulazima po ugovoru. Primeniti dve izmene obrnutim redom, ponoviti isti okvir, zatim isporučiti stari REST snimak posle brisanja. Poruka ostaje obrisana, najveća revizija je sačuvana, a duplikat ne dodaje red. T16 koristi ovaj kod i dokazuje isti ishod kroz pregledač i stvarni WS.
 
 **T16b · Nadoknaditi rupu u istoriji razgovora na klijentu**  
 **Prethodnici** — T02, T16a. **Izvor** — §7.3, §8.3, §9.5.  
 **Proveri posle spajanja** — T16.  
 Implementirati klijentsku logiku koja na rupu u seq, resync ili ponovno povezivanje traži nove poruke i poslednju stranu. Test sa kontrolisanim transportom vraća stranice i duplikat u promenjenom redosledu. Ispitati više pretplata i proveriti tačan skup zahteva i konačno stanje. T16 ponavlja kroz stvarni REST i WS.
+
+**T16c · Prikazati razgovor, stariju istoriju i stanje veze u klijentu**
+
+**Prethodnici** — T02, T16a. **Izvor** — §5.9, §7.3, §8.3, §9.5–9.6.
+
+**Proveri posle spajanja** — T11d.
+
+[Tiket #99](https://github.com/DSRM-Sekcija-RAF/platforma/issues/99) · Komponenta `RazgovorKanala` iz već spojenih #105 i #107 prikazuje razgovor, stariju istoriju i stanje veze čak i u praznom kanalu. T11d koristi gotovu komponentu. U T16 se isti prikaz povezuje sa stvarnim porukama, uz postojeće provere T16a i T16b.
 
 **T16 · Razgovarati u pregledaču i nastaviti posle prekida veze**  
 **Prethodnici** — T11, T14, T16b. **Izvor** — §5.9, §7.3, §8.3, §9.5–9.6.  

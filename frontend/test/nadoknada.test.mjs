@@ -733,3 +733,20 @@ test('S19 · odjava sa sledećeg kanala ne sprečava nadoknadu ostalih', async (
   assert.deepEqual(transport.zapis.map(q => q.url), ['A', 'A', 'C', 'C'].map(id => '/channels/' + id + '/messages'));
   assert.equal(stanje.kanali.B, undefined);
 });
+
+test('S20 · posle pune strane drugi resync ne udvostručuje upit', async () => {
+  const stanje = napraviStanje([['C', napraviKanal(1, 0)]]);
+  const transport = napraviTransport([
+    { poruke: opseg(1, 100) },
+    { poruke: [] },
+    { poruke: [] },
+  ]);
+  await Promise.all([
+    primiOkvir(stanje, { type: 'resync' }, transport),
+    naPonovnoPovezivanje(stanje, transport),
+  ]);
+  assert.deepEqual(transport.zapis.map(z => z.parametri), [
+    { after_seq: 0, limit: 100 }, { after_seq: 100, limit: 100 }, { limit: 50 },
+  ]);
+  assert.equal(stanje.kanali.C.lastSeq, 100);
+});

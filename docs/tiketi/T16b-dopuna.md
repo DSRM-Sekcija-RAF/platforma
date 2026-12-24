@@ -22,3 +22,8 @@ kombinacije gubio poruke 4–13. Sada sledeći upit čita dalje od poslednjeg
 REST kursora, čak i kada je raniji cilj dostignut. S19 je dobijao grešku
 pri čitanju uklonjenog kanala. Takav kanal se sada preskače, a ostale
 pretplate se obrađuju do kraja.
+
+S20 pokriva i ponovnu sinhronizaciju tokom pune strane od 100 poruka.
+U ponovljenom pregledu isti upit za nastavak pokretao se dvaput. Sada
+početak svakog GET-a preuzima sve dotadašnje zahteve za osvežavanje,
+pa je za nastavak dovoljan jedan poziv sa `after_seq=100`.

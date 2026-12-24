@@ -107,6 +107,7 @@ async function nadoknadiNove(stanje, kanalId, transport, posao, pauza) {
   for (;;) {
     // Ovaj GET pokriva sve dotadašnje zahteve za osvežavanje. Novi resync
     // tokom čekanja traži sledeći GET čak i kad smo dostigli poznati cilj.
+    posao.nove = false;
     posao.osvezi = false;
     const preZahteva = posao.cilj;
     const odgovor = await getSaPonavljanjem(
@@ -179,7 +180,6 @@ function nadoknadiKanal(stanje, kanalId, transport, { odSeq, cilj, pauza, samoNo
     try {
       while (stanje.kanali[kanalId] && (posao.nove || posao.poslednja)) {
         if (posao.nove) {
-          posao.nove = false;
           await nadoknadiNove(stanje, kanalId, transport, posao, pauza);
           if (posao.cilj !== undefined && posao.pozicija >= posao.cilj) posao.nove = false;
           if (posao.osvezi) posao.nove = true;

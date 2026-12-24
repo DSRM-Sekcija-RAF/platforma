@@ -60,20 +60,24 @@ const NEMA_PRISTUP = 'Nemate pristup'
 export function napraviKlijent(opcije: OpcijeKlijenta): Klijent {
   // Identitet sesije se menja pri prijavi i odjavi. Obnova menja samo token.
   // Svaki zahtev pamti objekat svoje sesije pre prvog čekanja.
-  type Sesija = { obnova?: Promise<boolean> }
+  type Sesija = { obnova?: Promise<void> }
   let aktivna: Sesija = {}
   let poslednjaPrijava = 0
   const promenjena = { ok: false, kod: 'sesija_promenjena', poruka: '' } as const
 
-  function obnovi(sesija: Sesija): Promise<boolean> {
+  function obnovi(sesija: Sesija): Promise<void> {
     if (sesija.obnova) return sesija.obnova
     sesija.obnova = (async () => {
       const odgovor = await opcije.transport({ metoda: 'POST', putanja: '/auth/refresh' })
-      if (sesija !== aktivna) return false
+      if (sesija !== aktivna) return
       const telo = odgovor.telo as { access_token?: string } | undefined
-      if (odgovor.status !== 200 || !telo?.access_token) return false
+      if (odgovor.status !== 200 || !telo?.access_token) {
+        // Odjavi pre oslobađanja deljene obnove. Zakasneli 401 ove sesije
+        // inače može da pokrene još jedan refresh između ta dva koraka.
+        odjavi()
+        return
+      }
       opcije.stanje.accessToken = telo.access_token
-      return true
     })().finally(() => { sesija.obnova = undefined })
     return sesija.obnova
   }
@@ -132,12 +136,8 @@ export function napraviKlijent(opcije: OpcijeKlijenta): Klijent {
       if (odgovor.status === 401 && odgovor.greska === 'token_expired') {
         const trenutni = opcije.stanje.accessToken
         const vecObnovljena = trenutni !== null && trenutni !== poslanToken
-        const uspelo = vecObnovljena || await obnovi(sesija)
+        if (!vecObnovljena) await obnovi(sesija)
         if (sesija !== aktivna) return promenjena
-        if (!uspelo) {
-          odjavi()
-          return { ok: false, kod: odgovor.greska, poruka: '' }
-        }
         odgovor = await posalji(metoda, putanja, telo)
         if (sesija !== aktivna) return promenjena
       }

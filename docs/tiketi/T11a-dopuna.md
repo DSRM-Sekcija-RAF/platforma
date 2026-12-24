@@ -20,3 +20,7 @@ Pri integraciji T11b/T11 koristiti jedan klijent za životni vek prikaza i
 ignorisati ishod zastarelog zahteva. Posebno proveriti stvarni HTTP transport
 i promene kolačića u pregledaču. Klijentska provera ne poništava već prihvaćen
 upis na serveru.
+
+Nezavisni pregled je otkrio i uski razmak između odbijene obnove i odjave.
+S15 je pre ispravke brojao dve obnove. Odbijena obnova sada odmah odjavi
+sesiju dok je obećanje još zajedničko. S15 očekuje jednu obnovu i jednu odjavu.

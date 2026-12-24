@@ -350,3 +350,26 @@ it('S14: zakasnela prva prijava ne prepisuje uspešnu drugu', async () => {
   expect((await prva).ok).toBe(false)
   expect(stanje.accessToken).toBe('B')
 })
+
+it('S15: istek između odbijanja obnove i odjave ne pokreće novu obnovu', async () => {
+  const prvi = otvorenaObnova()
+  const drugi = otvorenaObnova()
+  const istek = { status: 401, greska: 'token_expired' }
+  const { transport, pozivi } = transportSa(z => {
+    if (z.putanja === '/auth/refresh') return prvi.obnova
+    return z.putanja === '/kanali' ? drugi.obnova : istek
+  })
+  let odjave = 0
+  const stanje = ulogovano()
+  const k = napraviKlijent({ stanje, transport, naOdjava: () => { odjave++ } })
+  const a = k.zahtevaj('GET', '/guilds')
+  const b = k.zahtevaj('GET', '/kanali')
+  await Promise.resolve()
+  prvi.pusti({ status: 401, greska: 'token_revoked' })
+  await Promise.resolve()
+  drugi.pusti(istek)
+  await Promise.all([a, b])
+  expect(brojPozivaNa(pozivi, '/auth/refresh')).toBe(1)
+  expect(odjave).toBe(1)
+  expect(stanje.accessToken).toBeNull()
+})

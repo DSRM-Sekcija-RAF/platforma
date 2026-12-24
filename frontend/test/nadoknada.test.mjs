@@ -603,3 +603,150 @@ test('S14 · brisanje primljeno dok leti istorija se ne poništava', async () =>
   assert.equal(stanje.kanali.C.lastSeq, 12, 'lastSeq ostaje netaknut');
   assert.equal(zapis.length, 1, 'nikakav dodatni zahtev tokom trke');
 });
+
+function opseg(od, doSeq) {
+  return Array.from({ length: doSeq - od + 1 }, (_, i) => restPoruka('m' + (od + i), od + i));
+}
+
+test('S15 · druga rupa tokom prvog GET-a ne sme da ostane iza poslednjih 50 poruka', async () => {
+  const stanje = napraviStanje([['C', napraviKanal(1, 1)]]);
+  const pozivi = [];
+  let pusti;
+  const prvi = new Promise(resolve => { pusti = resolve; });
+  const transport = {
+    get(_url, q) {
+      pozivi.push(q);
+      if (q.after_seq === 1) return prvi;
+      if (q.after_seq === 3) return { poruke: opseg(4, 63) };
+      assert.deepEqual(q, { limit: 50 });
+      return { poruke: opseg(14, 63) };
+    },
+  };
+  const a = primiOkvir(stanje, wsPosted('C', 3), transport);
+  const b = primiOkvir(stanje, wsPosted('C', 63), transport);
+  assert.deepEqual(pozivi, [{ after_seq: 1, limit: 100 }]);
+  pusti({ poruke: opseg(2, 3) });
+  await Promise.all([a, b]);
+  assert.deepEqual(seqeviSortirano(stanje.kanali.C), opseg(1, 63).map(p => p.seq));
+  assert.deepEqual(pozivi, [
+    { after_seq: 1, limit: 100 }, { after_seq: 3, limit: 100 }, { limit: 50 },
+  ]);
+});
+
+test('S16 · nove rupe tokom poslednje strane traže i svež završni snimak', async () => {
+  const stanje = napraviStanje([['C', napraviKanal(1, 1)]]);
+  let krenula, pusti;
+  const signal = new Promise(resolve => { krenula = resolve; });
+  const snimak = new Promise(resolve => { pusti = resolve; });
+  const pozivi = [];
+  const transport = {
+    get(_url, q) {
+      pozivi.push(q);
+      if (q.after_seq === 1) return { poruke: opseg(2, 3) };
+      if (q.after_seq === 3) return { poruke: opseg(4, 70) };
+      if (pozivi.length === 2) {
+        krenula();
+        return snimak;
+      }
+      return { poruke: [restPoruka('m69', 69, { deleted: true, revision: 2 })] };
+    },
+  };
+  const a = primiOkvir(stanje, wsPosted('C', 3), transport);
+  await signal;
+  const b = primiOkvir(stanje, wsPosted('C', 63), transport);
+  const c = primiOkvir(stanje, wsPosted('C', 70), transport);
+  pusti({ poruke: opseg(1, 3) });
+  await Promise.all([a, b, c]);
+  assert.deepEqual(seqeviSortirano(stanje.kanali.C), opseg(1, 70).map(p => p.seq));
+  assert.equal(stanje.kanali.C.poruke.find(p => p.seq === 69).deleted, true);
+  assert.deepEqual(pozivi, [
+    { after_seq: 1, limit: 100 }, { limit: 50 },
+    { after_seq: 3, limit: 100 }, { limit: 50 },
+  ]);
+});
+
+test('S17 · prazan odgovor starog resync-a ne gubi novi cilj iz WS-a', async () => {
+  const stanje = napraviStanje([['C', napraviKanal(1, 1)]]);
+  let pusti;
+  const stari = new Promise(resolve => { pusti = resolve; });
+  const pozivi = [];
+  const transport = {
+    get(_url, q) {
+      pozivi.push(q);
+      if (pozivi.length === 1) return stari;
+      if (pozivi.length === 2) return { poruke: opseg(2, 63) };
+      return { poruke: [] };
+    },
+  };
+  const a = primiOkvir(stanje, { type: 'resync' }, transport);
+  const b = primiOkvir(stanje, wsPosted('C', 63), transport);
+  pusti({ poruke: [] });
+  await Promise.all([a, b]);
+  assert.deepEqual(seqeviSortirano(stanje.kanali.C), opseg(1, 63).map(p => p.seq));
+  assert.deepEqual(pozivi, [
+    { after_seq: 1, limit: 100 }, { after_seq: 1, limit: 100 }, { limit: 50 },
+  ]);
+});
+
+for (const faza of ['nove', 'poslednja']) {
+  for (const okidac of ['resync', 'povezivanje']) {
+    test(`S18 · ${okidac} tokom faze ${faza} traži promene i bez poznatog cilja`, async () => {
+      const stanje = napraviStanje([['C', napraviKanal(1, 1)]]);
+      let krenuo, pusti;
+      const signal = new Promise(resolve => { krenuo = resolve; });
+      const cekanje = new Promise(resolve => { pusti = resolve; });
+      const upiti = [];
+      const transport = {
+        async get(_url, q) {
+          upiti.push(q);
+          const red = upiti.length;
+          if (red === (faza === 'nove' ? 1 : 2)) {
+            krenuo();
+            await cekanje;
+          }
+          if (q.after_seq === 1) return { poruke: opseg(2, 3) };
+          if (q.after_seq === 3) return { poruke: opseg(4, 63) };
+          return { poruke: opseg(14, 63) };
+        },
+      };
+      const a = primiOkvir(stanje, wsPosted('C', 3), transport);
+      await signal;
+      const b = okidac === 'resync'
+        ? primiOkvir(stanje, { type: 'resync' }, transport)
+        : naPonovnoPovezivanje(stanje, transport);
+      pusti();
+      await Promise.all([a, b]);
+      assert.deepEqual(seqeviSortirano(stanje.kanali.C), opseg(1, 63).map(p => p.seq));
+      assert.equal(stanje.kanali.C.lastSeq, 63);
+      assert.deepEqual(upiti.filter(q => q.after_seq !== undefined).map(q => q.after_seq), [1, 3]);
+      assert.deepEqual(upiti.at(-1), { limit: 50 });
+    });
+  }
+}
+
+test('S19 · odjava sa sledećeg kanala ne sprečava nadoknadu ostalih', async () => {
+  const stanje = napraviStanje(['A', 'B', 'C'].map(id => [id, napraviKanal(1, 1)]));
+  const transport = napraviTransport(Array.from({ length: 4 }, () => ({ poruke: [] })));
+  const obrada = naPonovnoPovezivanje(stanje, transport);
+  delete stanje.kanali.B;
+  await obrada;
+  assert.deepEqual(transport.zapis.map(q => q.url), ['A', 'A', 'C', 'C'].map(id => '/channels/' + id + '/messages'));
+  assert.equal(stanje.kanali.B, undefined);
+});
+
+test('S20 · posle pune strane drugi resync ne udvostručuje upit', async () => {
+  const stanje = napraviStanje([['C', napraviKanal(1, 0)]]);
+  const transport = napraviTransport([
+    { poruke: opseg(1, 100) },
+    { poruke: [] },
+    { poruke: [] },
+  ]);
+  await Promise.all([
+    primiOkvir(stanje, { type: 'resync' }, transport),
+    naPonovnoPovezivanje(stanje, transport),
+  ]);
+  assert.deepEqual(transport.zapis.map(z => z.parametri), [
+    { after_seq: 0, limit: 100 }, { after_seq: 100, limit: 100 }, { limit: 50 },
+  ]);
+  assert.equal(stanje.kanali.C.lastSeq, 100);
+});

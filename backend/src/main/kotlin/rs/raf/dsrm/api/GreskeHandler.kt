@@ -19,8 +19,10 @@ import rs.raf.dsrm.auth.RateLimited
 import rs.raf.dsrm.auth.TokenExpired
 import rs.raf.dsrm.auth.TokenInvalid
 import rs.raf.dsrm.auth.TokenRevoked
+import rs.raf.dsrm.guild.ChannelNotFound
 import rs.raf.dsrm.guild.Forbidden
 import rs.raf.dsrm.guild.GuildNotFound
+import rs.raf.dsrm.guild.InvalidChannelPosition
 import rs.raf.dsrm.guild.InviteInvalid
 import rs.raf.dsrm.guild.OwnerCannotLeave
 import rs.raf.dsrm.users.Invalid as UsersInvalid
@@ -38,7 +40,9 @@ class GreskeHandler {
   fun neispravanId(): ResponseEntity<Map<String, Any>> =
     problem(HttpStatus.BAD_REQUEST, "invalid_id", "Neispravan ID", "Identifikator mora biti u UUID formatu.")
 
-  @ExceptionHandler(AuthInvalid::class, UsersInvalid::class, LosZahtev::class, HttpMessageNotReadableException::class)
+  @ExceptionHandler(
+    AuthInvalid::class, UsersInvalid::class, InvalidChannelPosition::class, LosZahtev::class, HttpMessageNotReadableException::class,
+  )
   fun neispravanZahtev(): ResponseEntity<Map<String, Any>> =
     problem(HttpStatus.BAD_REQUEST, "invalid_request", "Neispravan zahtev", "Podaci zahteva nisu u dozvoljenom formatu.")
 
@@ -70,6 +74,10 @@ class GreskeHandler {
   @ExceptionHandler(Forbidden::class)
   fun zabranjeno(): ResponseEntity<Map<String, Any>> =
     problem(HttpStatus.FORBIDDEN, "forbidden", "Zabranjeno", "Nemate pravo na ovu radnju.")
+
+  @ExceptionHandler(ChannelNotFound::class)
+  fun nemaKanala(): ResponseEntity<Map<String, Any>> =
+    problem(HttpStatus.NOT_FOUND, "channel_not_found", "Kanal nije pronađen", "Kanal ne postoji ili je obrisan.")
 
   @ExceptionHandler(GuildNotFound::class)
   fun nemaZajednice(): ResponseEntity<Map<String, Any>> =

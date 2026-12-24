@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController
 import rs.raf.dsrm.auth.Auth
 import rs.raf.dsrm.guild.Guild
 import tools.jackson.databind.json.JsonMapper
-import java.text.Normalizer
+import java.net.URLDecoder
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
@@ -42,7 +42,7 @@ class GuildController(
   @PostMapping
   fun create(request: HttpServletRequest, @RequestBody(required = false) body: ByteArray?): ResponseEntity<Zajednica> {
     val sesija = prijava(auth, request)
-    val name = naziv(body)
+    val name = naziv(jsonObjekat(json, body).path("name"))
     val nova = tx.execute {
       auth.lockSessionForWrite(sesija.accountId, sesija.sid)
       guild.create(sesija.accountId, name)
@@ -63,6 +63,33 @@ class GuildController(
     val page = guild.list(sesija.accountId, before, limit)
     val rezultat = Stranica(page.items.map { Stavka(it.guildId, it.name) }, page.nextBefore)
     return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(rezultat)
+  }
+
+  /** Trajno brisanje zahteva jednu nedvosmislenu potvrdu i važeću sesiju u transakciji. */
+  @DeleteMapping("/{g}")
+  fun deleteGuild(request: HttpServletRequest, @PathVariable g: String): ResponseEntity<Void> {
+    val sesija = prijava(auth, request)
+    val guildId = uuid(g)
+    if (!potvrdjenoBrisanje(request)) throw LosZahtev()
+    tx.executeWithoutResult {
+      auth.lockSessionForWrite(sesija.accountId, sesija.sid)
+      guild.deleteGuild(sesija.accountId, guildId)
+    }
+    return ResponseEntity.noContent().build()
+  }
+
+  /** Spring spaja parametre URL-a i obrasca. Jedina potvrda mora doći iz URL-a. */
+  private fun potvrdjenoBrisanje(request: HttpServletRequest): Boolean {
+    if (request.getParameterValues("confirm")?.singleOrNull() != "true") return false
+    val upit = request.queryString ?: return false
+    return try {
+      upit.split('&').any { polje ->
+        URLDecoder.decode(polje.substringBefore('='), Charsets.UTF_8) == "confirm" &&
+          URLDecoder.decode(polje.substringAfter('=', ""), Charsets.UTF_8) == "true"
+      }
+    } catch (_: IllegalArgumentException) {
+      false
+    }
   }
 
   /** Nov poziv (§7.2): telo `{expires_at?}`; bez roka poziv važi dok se ne opozove (T09, #26). */
@@ -129,17 +156,6 @@ class GuildController(
     return ResponseEntity.noContent().build()
   }
 
-  private fun naziv(body: ByteArray?): String {
-    val name = jsonObjekat(json, body).path("name")
-    if (!name.isString) throw LosZahtev()
-    val ulaz = name.asString()
-    // trim() bi uklonio i zabranjene znakove na krajevima, npr. prelom reda.
-    if (ulaz.any(::zabranjenZnak) || !Charsets.UTF_8.newEncoder().canEncode(ulaz)) throw LosZahtev()
-    val nfc = Normalizer.normalize(ulaz.trim(), Normalizer.Form.NFC)
-    if (nfc.codePointCount(0, nfc.length) !in 1..80) throw LosZahtev()
-    return nfc
-  }
-
   /**
    * Rok poziva iz tela (T09, #26): bez tela ili bez polja nema roka; inače ISO 8601 sa pomakom, strogo posle
    * sadašnjeg trenutka. Čuva se do mikrosekunde, koliko pamti `timestamptz`.
@@ -156,13 +172,6 @@ class GuildController(
     }
     if (!rok.isAfter(Instant.now())) throw LosZahtev()
     return rok
-  }
-
-  private fun zabranjenZnak(c: Char): Boolean = when (c) {
-    '\u2028', '\u2029' -> true
-    // Unicode Bidi_Control (§6.5). Ostali znakovi formatiranja, poput ZWJ u emoji, ostaju dozvoljeni.
-    '\u061C', '\u200E', '\u200F', in '\u202A'..'\u202E', in '\u2066'..'\u2069' -> true
-    else -> c.isISOControl()
   }
 
   data class Zajednica(val guild_id: UUID, val name: String, val channel_id: UUID)

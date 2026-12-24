@@ -4,10 +4,31 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Zajednice, članstvo, uloge, dozvole i pozivi (§7.2, §8.1). Metode koje menjaju podatke traže transakciju koju je
+ * Zajednice, kanali, članstvo, uloge, dozvole i pozivi (§7.2, §8.1). Metode koje menjaju podatke traže transakciju koju je
  * otvorio API sloj posle brave sesije (§7.2 „Konkurentnost”). Odbijen zahtev baca grešku iz `Greske.kt`.
  */
 interface Guild {
+  /** Trajno briše zajednicu aktivnog vlasnika nakon provere potvrde u API sloju. */
+  fun deleteGuild(userId: UUID, guildId: UUID)
+
+  /** Trajno uklanja kanal i zatvara prazninu u rasporedu. */
+  fun deleteChannel(userId: UUID, channelId: UUID)
+
+  /** Menja kanal uz channel.manage u zajednici koja ga sadrži. */
+  fun updateChannel(userId: UUID, channelId: UUID, name: String?, position: Int?): ChannelSummary
+
+  /** Dodaje tekstualni kanal na kraj uz pravo channel.create. */
+  fun createChannel(userId: UUID, guildId: UUID, name: String): ChannelSummary
+
+  /** Kanali zajednice po rastućoj poziciji, posle isključive granice. */
+  fun listChannels(userId: UUID, guildId: UUID, before: Int?, limit: Int): ChannelPage
+
+  /** Osnovni podaci za čitanje kanala bez brave. Pravo proverava pozivalac (§8.1). */
+  fun getChannel(channelId: UUID): ChannelResult<ChannelInfo>
+
+  /** Drži kanal do kraja transakcije pozivaoca. Obrisani kanal je očekivan za zakasnelog slušaoca. */
+  fun lockChannelForWrite(channelId: UUID): ChannelResult<UUID>
+
   /** API prethodno potvrđuje identitet i zaključava sesiju u istoj transakciji. */
   fun create(ownerId: UUID, name: String): CreatedGuild
 
@@ -73,3 +94,24 @@ data class GuildPage(val items: List<GuildSummary>, val nextBefore: UUID?)
 
 /** channel.created (§5.7). */
 data class ChannelCreated(val guildId: UUID, val channelId: UUID, val name: String, val position: Int)
+
+data class ChannelInfo(val channelId: UUID, val guildId: UUID, val type: String, val name: String)
+
+/** NotFound dopušta zakasnelom slušaocu da uspešno završi bez upisa (§5.9). */
+sealed interface ChannelResult<out T> {
+  data class Found<T>(val value: T) : ChannelResult<T>
+  data object NotFound : ChannelResult<Nothing>
+}
+
+data class ChannelSummary(val channelId: UUID, val guildId: UUID, val type: String, val name: String, val position: Int)
+
+data class ChannelPage(val items: List<ChannelSummary>, val nextBefore: Int?)
+
+/** channel.updated (§5.7). */
+data class ChannelUpdated(val guildId: UUID, val channelId: UUID, val name: String, val position: Int)
+
+/** channel.deleted (§5.7). */
+data class ChannelDeleted(val guildId: UUID, val channelId: UUID)
+
+/** guild.deleted (§5.7). */
+data class GuildDeleted(val guildId: UUID)

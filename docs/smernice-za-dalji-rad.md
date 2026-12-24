@@ -20,7 +20,7 @@ Dovoljna je kratka napomena u opisu PR-a ili u komentaru na postojećem PR-u ili
 
 > Odloženi nalaz · [deo aplikacije] · [kada se javlja] · [šta korisnik primeti] · [zašto osnovni tok ostaje upotrebljiv]
 
-Ako je neko već zabeležio isti slučaj, dovoljan je link do tog zapisa. Detalje i linkove za pregled ranijih beleški pronaći ćete u odeljku [Odloženi nalazi](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/docs/nacin-rada.md#odloženi-nalazi).
+Ako je neko već zabeležio isti slučaj, dovoljan je link do tog zapisa. Detalje i linkove za pregled ranijih beleški pronaći ćete u odeljku [Odloženi nalazi](nacin-rada.md#odloženi-nalazi).
 
 **Izuzetak su problemi koji ozbiljno ugrožavaju osnovno funkcionisanje aplikacije**, poput nepovratnog gubitka podataka ili mogućnosti da neko menja podatke na tuđem nalogu. U tim situacijama zaustavite spajanje i javite mi se.
 
@@ -65,11 +65,11 @@ Ažurirao sam dokumentaciju, uputstva i promptove za LLM agente, kao i opise pre
 
 **Uputstva za dalji rad**
 
-- [Kako izabrati razumljive testove](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/docs/razumljivi-testovi.md)
-- [Vodič za rad sa LLM agentima i primeri promptova](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/docs/vodic-za-rad-sa-llm.md)
-- [Način rada sekcije i kriterijumi za završetak tiketa](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/docs/nacin-rada.md)
-- [Pregled tiketa i njihovih zavisnosti](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/docs/roadmap-mvp.md)
-- [Priprema grane i predaja PR-a](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/CONTRIBUTING.md)
+- [Kako izabrati razumljive testove](razumljivi-testovi.md)
+- [Vodič za rad sa LLM agentima i primeri promptova](vodic-za-rad-sa-llm.md)
+- [Način rada sekcije i kriterijumi za završetak tiketa](nacin-rada.md)
+- [Pregled tiketa i njihovih zavisnosti](roadmap-mvp.md)
+- [Priprema grane i predaja PR-a](../CONTRIBUTING.md)
 
 Nema potrebe da se vraćate na stare testove, brišete ih, prepravljate ili naknadno dopunjavate beleške. I dalje važi pravilo da svi postojeći automatski testovi moraju da prođu pre spajanja.
 

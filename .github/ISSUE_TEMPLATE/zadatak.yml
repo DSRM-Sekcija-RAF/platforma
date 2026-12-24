@@ -31,8 +31,11 @@ body:
     id: prihvatanje
     attributes:
       label: Kriterijumi prihvatanja i provera
-      description: Navedite uspešan i relevantan neuspešan scenario, kao i funkcionalne i integracione provere za ovaj obim. Pre spajanja sledite [završnu proveru svih testova](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/CONTRIBUTING.md#završna-provera-pre-spajanja).
-      placeholder: "- [ ] ..."
+      description: Dogovorite [nekoliko razumljivih primera](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/docs/razumljivi-testovi.md) bez kvote. Izdvojite posebne obavezne provere i iskoristite postojeće dokaze. Pre spajanja važi [završna provera svih testova](https://github.com/DSRM-Sekcija-RAF/platforma/blob/dev/CONTRIBUTING.md#završna-provera-pre-spajanja).
+      placeholder: |
+        Glavni tok, tipična greška ili važna granica ako je primenljivo
+        Početno stanje | Radnja | Očekivani rezultat | Zašto je važno
+        Posebna provera ako je potrebna — rizik, ko proverava i gde je dokaz
     validations:
       required: true
   - type: textarea

@@ -1,5 +1,7 @@
 # Prvi implementacioni tiket uz LLM
 
+Za novi rad primeni [pravila za razumljive testove](razumljivi-testovi.md). Već izložene delove ne izlažeš ponovo.
+
 Počni od tiketa. Pročitaj ga i svojim rečima dovrši rečenicu „Kada korisnik uradi ___, treba da vidi ___, a u sistemu treba da se promeni ___.” Ako ti nedostaje deo odgovora, to je prvo pitanje za razgovor sa alatom. Cilj je da na kraju samostalno pokažeš ponašanje, objasniš odluku u kodu i ponoviš proveru.
 
 ## 1. Otvori repo i daj alatu kontekst
@@ -21,8 +23,13 @@ Prva komanda treba da prikaže putanju do tvog klona projekta `platforma`. Druga
 Radimo na tiketu [broj i tekst ili link]. Za sada samo čitaj. Pronađi
 relevantne odeljke specifikacije, odluke, postojeći kod i testove.
 Navedi putanje koje si pročitao. Objasni cilj, granice i zavisnosti.
-Predloži konkretne scenarije: početno stanje, radnja, vidljiv rezultat
-i sporedni efekti. Veži ih za kriterijume iz tiketa. Označi šta je otvoreno.
+Pročitaj docs/razumljivi-testovi.md. Prvo navedi postojeće provere koje
+možemo da upotrebimo. Predloži najmanji skup novih primera u tabeli
+„početno stanje | radnja | očekivani rezultat | zašto je važno”.
+Kreni od glavnog toka, tipične greške ako postoji i bitne granice.
+Bez kvote i kombinovanja svih varijanti. Za svaki dodatni primer navedi
+koji dogovoreni kvar jedino on otkriva. Izdvoji obavezne složene provere,
+razlog, ko ih pokriva i šta još nedostaje. Označi otvorena pitanja.
 Za svaku nedoumicu ponudi opcije, posledicu svake i svoju preporuku.
 Sačekaj da se usaglasimo i da izričito odobrim početak TDD-a.
 ```
@@ -33,60 +40,58 @@ Obično radiš sam. Ako delite nedeljiv tok, radite u paru ili, po potrebi, utro
 
 ## 2. Dogovorite scenarije pre prvog testa
 
+Pre rada primeni [pravilo o završetku tiketa](nacin-rada.md#kada-je-tiket-završen). Kada se pojavi dodatna ideja, prvo proveri da li je uopšte deo dogovora.
+
 Prođi kroz predlog kao korisnik i kao autor testa. Za svaki scenario pitaj „Šta bih izmerio da razlikujem ispravno ponašanje od greške?” Dogovorite i šta izlazi iz obima. Ako već postoji odgovor u specifikaciji, primenite ga. Ako je u pitanju lokalna implementaciona odluka, ti biraš između obrazloženih opcija. Ako izbor određuje novo obećanje prema korisniku ili drugom modulu, menja drugi tiket ili su dva izvora u sukobu, primeni odeljak 5. Neslaganje između tiketa i usvojene arhitekture rešava se postupkom iz odeljka 5.
 
-### Obrađen primer — korisnik ponavlja join
+### Primer dogovora
 
-Zamisli tiket za `POST /invites/{code}/join`. Korisnik je prijavljen. [Tok pridruživanja u §7.2](MVP_arhitektura.md) daje sledeća očekivanja. U testu proveri i stanje posle zahteva.
+Pogledaj [tri primera za slanje poruke](razumljivi-testovi.md#pre-pisanja-koda). Ako je zahtev stigao do servera, ali se odgovor izgubio, korisnik će pokušati ponovo. Zato u trećem primeru ponavljamo isti zahtev sa istim identifikatorom. Sa novim identifikatorom proveravali bismo slanje druge poruke.
 
-| Početno stanje | Radnja | Očekivani odgovor | Šta još proveravaš |
-| --- | --- | --- | --- |
-| Korisnik još nema članstvo, poziv važi | Prvi join | `201`, isti `guild_id`, uloga Član | Jedno aktivno članstvo i jedan novi događaj `member.joined`. |
-| Aktivan Administrator ima važeći poziv | Ponovi join | `200`, isti `guild_id`, uloga Administrator | Uloga i `joined_at` ostaju isti. Nema novog upisa članstva, dodele uloge ni događaja. |
-| Bivši Administrator ima status `left`, poziv važi | Ponovo se pridruži | `201`, uloga Član | Članstvo je aktivno, `joined_at` je obnovljen i dodat je jedan `member.joined`. |
-| Aktivan član ima opozvan ili istekao poziv | Ponovi join | `410 invite_invalid` | Članstvo i uloga su očuvani. Broj događaja je isti. |
+Ako ti kod testa deluje komplikovano, možeš u svakom trenutku da kažeš agentu sledeće.
 
-**Kako dokazati broj događaja.** Za test registruj jednog kontrolisanog slušaoca. Zadrži njegovu obradu pre završetka dok se poslovni zahtevi ne potvrde. Prebroj tada zapise registra samo za tog slušaoca, tip događaja i konkretno članstvo. Zatim pusti obradu i proveri da je završena. Prvim pristupom pokaži jednu objavu, a ponavljanjem na aktivnom članstvu nula novih. Registar briše zapise posle uspešne obrade. Zbog toga prazna tabela na kraju ne razlikuje ispravnu objavu od duplikata. Isti postupak možeš koristiti za upload.completed u T18.
-
-**Primer pitanja sa opcijama.** „Za proveru ponovljenog zahteva možemo da pripremimo A) aktivnog Člana ili B) aktivnog Administratora. Obe postavke otkrivaju pogrešan HTTP status. B otkriva i slučajno vraćanje na podrazumevanu ulogu. Predlažem B. Da li prihvataš?” Kada ste razumeli ista očekivanja, zabeleži dogovorene scenarije i njihov redosled.
+```text
+Ovde sam se izgubio [deo testa]. Prvo pojednostavi pripremu i proveru
+bez slabljenja očekivanja. Koristi jedan konkretan primer, jasna imena
+i što manje pomoćnih funkcija. Zatim mi ukratko objasni nepoznati korak.
+Pokaži šta bi palo da se greška vrati. Ne dodaj nove slučajeve.
+```
 
 **Jedno eksplicitno odobrenje pokreće TDD** (razvoj vođen testovima). Tek kada postoji konsenzus, pošalji sledeće:
 
 ```text
 Odobravam TDD za dogovorene scenarije [navedi ih]. Kreni od [scenario].
+Za svaki test koristi jednu jasnu priču, kratku pripremu, radnju i proveru
+vidljivog ishoda. Izbegni ispitivanje privatnih funkcija, suvišne zamene
+zavisnosti, tajmere i skrivenu pripremu. Ne dodaj druge varijante.
 Samostalno radi u malim red/green/refactor ciklusima. Posle svakog ciklusa
 sačuvaj stvarni dokaz i pokreni relevantnu regresiju. Nastavi na sledeći
-dogovoreni scenario. Ako treba promeniti očekivanje ili obim, stani,
+dogovoreni scenario. Za nove slučajeve van obima primeni pravilo iz
+docs/nacin-rada.md. Obične primedbe samo izdvoj za zapis, bez dodatnih
+testova i popravki. Ako dogovoreni scenario zahteva promenu ugovora, stani,
 objasni zašto, ponudi opcije i sačekaj moju odluku.
 ```
 
 ## 3. Jedan ciklus, jedan dokaz
 
-1. **Red — pokaži kvar.** Za ponovljeni join pripremi aktivnog Administratora. Zabeleži njegovu ulogu, vreme pridruživanja i broj njegovih događaja za tu zajednicu. Pošalji važeći zahtev i proveri drugi red tabele. Pokreni samo taj test. Sačuvaj komandu i deo izlaza koji pokazuje *koje očekivanje* pada. Recimo da se vrati `200`, ali uloga postane Član. Upravo je razlika između očekivane i dobijene uloge razlog pada. To je ilustracija mogućeg kvara. U zapis prenesi ono što se zaista desilo. Grešku u pokretanju baze ili pogrešno ime testa prvo otkloni. Ako test odmah prolazi, proveri da zaista izvršava ciljnu putanju. Ako je ponašanje već pokriveno, zabeleži to i pređi na sledeći nedokazani kriterijum.
-2. **Green — popravi taj slučaj.** U grani za već aktivnog člana vrati postojeću ulogu i preskoči upise. Pokreni isti test istom komandom. Sačuvaj izlaz sa imenom testa i rezultatom.
-3. **Refactor — pojednostavi ako ima razloga.** Na primer, ako dve grane dupliraju formiranje odgovora, izdvoj samo zajednički deo. Ponovi ciljni test. Pokreni i regresiju, odnosno postojeće povezane testove, uključujući ranije završene scenarije prvog pristupa i povratka. Ako nešto padne, razreši pad i ponovo pokreni provere pre sledećeg ciklusa.
+1. **Red — pokaži kvar.** Napiši test „Ponovljeno slanje iste poruke ne pravi duplikat”. Pripremi jednu poslatu poruku i ponovi zahtev sa istim `client_id`. Proveri identitet, broj poruke i koliko je poruka u istoriji. Pokreni taj test. Ako očekuješ jednu poruku, a vidiš dve, otkrio si duplikat. Zapiši stvarni rezultat i komandu. Ako test već prolazi, proveri putanju i iskoristi postojeći dokaz. Nemoj veštački izazivati pad. Greška pri pokretanju baze ne dokazuje kvar funkcionalnosti.
+2. **Green — popravi taj slučaj.** Implementiraj vraćanje postojeće poruke za ponovljeni zahtev prema ugovoru. Pokreni isti test istom komandom i sačuvaj rezultat.
+3. **Refactor — pojednostavi ako ima razloga.** Ukloni suvišnu pripremu ili duplirani kod. Ponovi test i povezane ranije provere, uključujući prvo slanje. Razreši pad pre sledećeg ciklusa.
 
 Komandu za test uzmi iz aktuelnog README-a, konfiguracije za izgradnju ili CI-ja na svojoj grani. Ako zavisiš od drugog dela tek pri integraciji, izdvoj rani tiket sa samostalnim testovima koji izvršavaju stvarno ponašanje. Povezivanje i proveru zajedničkog toka stavi u poseban integracioni tiket koji zavisi od ranog tiketa i ostalih potrebnih delova. Ako nedostaje osnova za funkcionalnu ili integracionu proveru iz obima tekućeg tiketa, zabeleži blokadu. Tiket ostaje otvoren dok provera ne prođe. Oznaku „prošlo” upiši tek kad vidiš stvarni izlaz. Ako predložena popravka zahteva slabiju proveru, drugi status ili drugačiji sporedni efekat, alat vraća pitanje tebi pre izmene testa.
 
-**Integracioni test biraj prema riziku.** Za čistu funkciju često je dovoljan jedinični test. Kod join-a dva istovremena zahteva dele članstvo u PostgreSQL-u. Jedinični test sa lažnim skladištem može da prođe i ako transakcija napravi dva događaja. U integracionom testu pokreni dva zahteva za istog novog korisnika i zajednicu, preko odvojenih transakcija i sa istim važećim pozivom. Redosled odgovora može da varira. Očekuj jedan `201` i jedan `200`. Posle potvrde obe transakcije očitaj članstvo i dodelu uloge. Potvrđene objave izmeri kontrolisanim slušaocem iz odeljka 2. Očekuj jedno aktivno članstvo, jednu podrazumevanu ulogu i jedan novi `member.joined`. Zabeleži koji rizik test pokriva i kako se ponavlja.
+**Integraciju biraj prema riziku.** Za ponovljeni zahtev prati rezultat u istoriji. Posebnu proveru istovremenih upisa traži kada je deo ugovora, kao u T12. [Kako razdvojiti ove provere](razumljivi-testovi.md#kada-je-potrebna-složenija-provera).
+
+<details>
+<summary>Za T18 i druge tikete koji moraju dokazati broj trajnih objava</summary>
+
+Registruj kontrolisanog testnog slušaoca i zadrži njegovu obradu pre završetka. Posle potvrde poslovnih zahteva prebroj zapise registra za tog slušaoca, tip događaja i konkretan objekat. Zatim pusti obradu i potvrdi završetak. Za deset istovremenih zahteva `complete` istog otpremanja očekuje se jedna potvrđena objava `upload.completed`. Registar briše uspešno obrađene zapise, pa prazna tabela na kraju ne otkriva duplikate.
+
+</details>
 
 ## 4. Održavaj implementacioni zapis
 
-Koristi jedan radni zapis vezan za tiket, na primer u njegovom opisu ili u dogovorenom dokumentu. Popuni ga čim usaglasite scenarije. Dopunjavaj ga posle svakog ciklusa, odluke i pregleda. U trajnoj projektnoj dokumentaciji sačuvaj odluke važne za održavanje, razmatrana rešenja i razloge za prihvatanje ili odbacivanje, kao i uzrok problema i način da se ispravka ponovi. Dokaz izvršenja može ostati uz tiket ili PR. Tako drugi član može da nastavi posao i ponovi proveru bez čitanja razgovora sa alatom.
-
-```text
-Tiket i odeljci specifikacije:
-Dogovoreni scenariji, granice i otvorena pitanja:
-Scenario na kome smo radili:
-Red — komanda, test i stvarna poruka pada:
-Green — šta je promenjeno, ista komanda i stvarni rezultat:
-Refactor i regresija — komande i stvarni rezultati:
-Integraciona provera — rizik, okruženje, komanda i ishod:
-Nalaz pregleda — mesto, ispravka i ishod ponovne provere:
-Implementaciona odluka, razmatrana alternativa i razlog izbora:
-Problem, uzrok i ponovljivo rešenje:
-Link ka usvojenoj promeni dizajna, ako je primenljivo:
-```
+U istom zapisu uz tiket ili PR čuvaj dogovorenu tabelu, granice i linkove ka postojećim proverama. Za svaki novi primer dopiši komandu, stvarni pad ako ga je bilo, izmenu, prolaz i povezanu regresiju. Jedan link na isti izlaz je dovoljan. Za posebnu proveru navedi rizik, nosioca i rezultat. Dodaj ishod pregleda. Kad postoji važna odluka ili problem, u projektnoj dokumentaciji zabeleži razmotrene opcije, razlog izbora, uzrok i način ponavljanja rešenja.
 
 ## 5. Traži svež arhitektonski pregled
 
@@ -97,12 +102,25 @@ Nezavisno pregledaj izmenu za [tiket] prema [aktuelni origin/dev].
 Pročitaj tiket i usvojene ugovore, pa pregledaj ceo diff i testove,
 uključujući lokalne izmene. Prati podatke kroz granice modula,
 transakcije, ovlašćenja i događaje koji su relevantni za ovaj tiket.
-Za svaki nalaz navedi fajl i mesto, ugovor, scenario u kome nastaje
-problem i proveru koja bi ga otkrila. Razdvoji potvrđeno od otvorenog.
-Ako nemaš nalaze, navedi koje si putanje proverio. Samo izvesti.
+Prema docs/razumljivi-testovi.md proveri da li su novi primeri jasni,
+da li se ponavljaju i šta zaista nedostaje prema dogovoru. Predloži
+pojednostavljenje uz očuvan dokaz. Ne zahtevaj više testova radi broja.
+Primeni „Kada je tiket završen” iz docs/nacin-rada.md. Pregledaj jednom.
+Za blokadu navedi koji dogovoreni kriterijum ili obavezna provera ne prolazi,
+gde je problem i kako ga pokazati. Van obima prijavi kao izuzetak samo
+konkretnu ozbiljnu posledicu po osnovni rad aplikacije. Ostalo sažmi
+za evidenciju bez daljeg istraživanja. Ne proširuj kriterijume.
+Ako nema blokada, jasno reci da je pregled završen. Samo izvesti.
 ```
 
-Na primer, recenzent može primetiti da ponovljeni join vraća `200` i čuva ulogu, ali ipak objavi drugi `member.joined`. Potvrdi nalaz testom koji meri razliku u broju događaja, popravi kod i ponovi regresiju. Vrati izmenjeni diff i dokaz nezavisnom recenzentu. Traži da ponovo proveri svaki nalaz i posledice ispravke. U zapisu poveži svaki nalaz sa ispravkom i rezultatom ponovne provere. Ponovi postupak dok su nalazi otvoreni.
+Ako se ponovljeni zahtev prikaže dva puta u istoriji, već dogovoreni primer otkriva kvar. Ispravi ga i pokreni isti test. [Dodatne nalaze](nacin-rada.md#odloženi-nalazi) van obima samo evidentiraj, osim kritičnog izuzetka iz pravila. Posle ispravke daj recenzentu sledeći prompt.
+
+```text
+Proveri samo ispravke blokada [spisak] i njihove neposredne posledice.
+Za svaku reci da li sada prolazi dogovoreni scenario. Nemoj ponovo
+pregledati ceo tiket, dodavati scenarije ni tražiti nova poboljšanja.
+Ako blokada ostaje, opiši je za razgovor sa mentorom. Završi pregled.
+```
 
 **Ako je opravdana promena dizajna, javi mentoru odmah.** Zaustavi rad koji zavisi od promene. Pošalji važeći ugovor, konkretan slučaj u kome pravi problem, razmotrene opcije i posledice po druge tikete. Na sesiji sekcije raspravite predlog i zabeležite odluku. Ako je promena prihvaćena, prvo međusobno usaglasite arhitekturu, dnevnik odluka, pogođene ugovore, tikete i scenarije. Kada pregled dokumentacije potvrdi da su svi pogođeni ugovori usaglašeni, nastavi zavisnu implementaciju prema očekivanjima dogovorenim sa tobom. Ako postojeći dizajn ostaje na snazi, ispravite implementaciju prema njemu.
 
@@ -122,4 +140,4 @@ Ako je neki obavezan test izostao ili pao, ostavi PR otvoren i predloži
 kako da utvrdimo uzrok. Ako se grana tiketa ili dev promene, ponovi proveru.
 ```
 
-Za demonstraciju ponovljenog join-a pripremi aktivnog Administratora i važeći poziv. Pokaži početnu ulogu, pošalji zahtev i ponovo očitaj ulogu. Testom iz odeljka 2 pokaži i koliko novih objava pripada tom zahtevu. Objasni zašto je odgovor `200` i zašto još jedan događaj znači grešku čak i kada ekran izgleda ispravno. Zatim pokreni regresioni test za povratnika i pokaži zašto on dobija `201` i ulogu Član. Na kraju pokaži mesto u kodu koje pravi tu razliku i komandu kojom kolega može sam da ponovi demonstraciju.
+Na sesiji [pokaži samo novi deo](razumljivi-testovi.md#na-sesiji). Za ponovljeno slanje prikaži isti identifikator u oba zahteva i jednu poruku u istoriji. Objasni šta bi se videlo da je napravljena kopija. Pokaži odgovarajuće mesto u kodu i komandu za ponavljanje. Već održana izlaganja se ne ponavljaju.

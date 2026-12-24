@@ -65,7 +65,9 @@ Osam studenata sa po tri sata na sesiji i tri do šest sati kod kuće ima ukupno
 
 Predlog organizacije table i paralelnog rada je u [načinu rada sekcije](nacin-rada.md). Granu za svaki tiket i postupak spajanja opisuje [uputstvo za doprinos](../CONTRIBUTING.md).
 
-**Zajednički uslov završetka svake kartice.** Student i agent preciziraju scenarije pre izmene i primenjuju [pravilo o završetku tiketa](nacin-rada.md#kada-je-tiket-završen). Uz svaki uvedeni tok dolaze relevantni uspešni, granični i neuspešni slučajevi iz §9 i §10.1, testovi, sproveden nezavisan pregled i kratak implementacioni zapis. Svaki trajni događaj ima proveru atomarnosti, a svaki novi slušalac proveru dvostruke isporuke. Migracije, indeksi i ograničenja stižu uz tok koji ih koristi. Kasniji integracioni tiketi proveravaju ponašanje spojenih delova. Pre spajanja moraju proći svi do tada uvedeni automatski testovi projekta na kombinaciji izmene i aktuelnog `dev`. [Završna provera i dokaz za PR](../CONTRIBUTING.md#završna-provera-pre-spajanja).
+**Zajednički uslov završetka svake kartice.** Pre izmene dogovorite [najmanji skup razumljivih primera](razumljivi-testovi.md). U nastavku su za preostale tikete izdvojeni početni primeri i posebne provere. Primeri su smernice za izbor. Jedan kriterijum ne zahteva automatski zaseban novi test. Povežite relevantne zahteve iz §9 i §10.1 sa postojećim dokazima i dopunite samo ono što nedostaje. Nosilac dogovara sa mentorom ko preuzima zahtevnu proveru ako je potrebna pomoć. Već izloženi delovi se ne ponavljaju.
+
+Za novi kod važe TDD, kratak zapis i jedan [nezavisan pregled u dogovorenim granicama](nacin-rada.md#kada-je-tiket-završen). Svaki trajni događaj ima proveru atomarnosti, a svaki novi slušalac proveru dvostruke isporuke. Migracije, indeksi i ograničenja stižu uz tok koji ih koristi. Kasniji integracioni tiketi proveravaju ponašanje spojenih delova. Pre spajanja moraju proći svi do tada uvedeni automatski testovi projekta na kombinaciji izmene i aktuelnog `dev`. [Završna provera i dokaz za PR](../CONTRIBUTING.md#završna-provera-pre-spajanja).
 
 Oznaka § upućuje na [arhitekturu MVP-a](MVP_arhitektura.md). Uz nju važe [dnevnik odluka](odluke.md), [granice i ograničenja MVP-a](obim.md) i [slučajevi upotrebe sa skicama](slucajevi-upotrebe-mvp.md). Obim definiše §0.2, a redosled provera §10.5. Svaki tiket sadrži vezu sa prethodnicima, relevantnim odeljkom specifikacije, zajedničkim uslovom završetka i studentskim vodičem.
 
@@ -120,7 +122,11 @@ Registracija upisuje nalog i profil u istoj transakciji pozivom Auth → Users. 
 **T07 · Obnavljati i opozivati sesije, uređivati sopstveni profil**  
 **Prethodnici** — T04, T06. **Izvor** — §7.1, §8.1–8.2, §9.6, odluke 27–29, 42, 44, 58.  
 **Proveri posle spajanja** — T11b.  
-Isporučiti refresh, logout, listu i opoziv sopstvenih uređaja, GET/PATCH sopstvenog profila, a postojeće provere sesije iz T06 povezati sa stvarnim opozivom na dva uređaja. Dve istovremene obnove istim tokenom daju jedan uspeh. Posle opoziva jedne sesije njen REST i refresh dobijaju 401, druga radi. Blokada naloga opoziva sve njegove sesije. Proveriti i zabranu opoziva tuđeg uređaja. U dve aktivne sesije blokirati nalog, zatim za svaku staru sesiju pokušati obnovu. Oba zahteva daju 401 token_revoked. Nova prijava sa ispravnim kredencijalima daje 403 account_disabled (T06). Pogrešni kredencijali daju 401 invalid_credentials i za blokiran nalog. Proveriti i oba redosleda konkurentne prijave i blokade naloga prema §7.1 i odluci 58. Pri rotaciji proveriti novi sedmodnevni rok sesije i kolačića, a pri izmeni profila iste granice za `display_name` kao pri registraciji (odluka 61).
+**Počni od primera.** Izmeni ime i pročitaj ga ponovo. Odjavi jedan uređaj i pokaži da drugi i dalje radi. Pokušaj opoziva tuđeg uređaja mora biti odbijen.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T06 za prijavu. Odvojeno dokaži rotaciju, blokadu svih sesija i propisane redoslede istovremenih zahteva.
+
+**Ugovor i kriterijumi.** Isporučiti refresh, logout, listu i opoziv sopstvenih uređaja, GET/PATCH sopstvenog profila, a postojeće provere sesije iz T06 povezati sa stvarnim opozivom na dva uređaja. Dve istovremene obnove istim tokenom daju jedan uspeh. Posle opoziva jedne sesije njen REST i refresh dobijaju 401, druga radi. Blokada naloga opoziva sve njegove sesije. Proveriti i zabranu opoziva tuđeg uređaja. U dve aktivne sesije blokirati nalog, zatim za svaku staru sesiju pokušati obnovu. Oba zahteva daju 401 token_revoked. Nova prijava sa ispravnim kredencijalima daje 403 account_disabled (T06). Pogrešni kredencijali daju 401 invalid_credentials i za blokiran nalog. Proveriti i oba redosleda konkurentne prijave i blokade naloga prema §7.1 i odluci 58. Pri rotaciji proveriti novi sedmodnevni rok sesije i kolačića, a pri izmeni profila iste granice za `display_name` kao pri registraciji (odluka 61).
 
 **T08a · Implementirati pravila tri uloge kao čistu funkciju**  
 **Prethodnici** — nema. **Izvor** — §7.2, odluke 23–25.  
@@ -140,7 +146,11 @@ Obuhvatiti izdavanje i opoziv poziva, join, dodelu uloge, napuštanje i uklanjan
 **T10b · Proveriti konkurentno uklanjanje člana i brisanje zajednice**  
 **Prethodnici** — T09, T10. **Izvor** — §7.2, §10.1, odluka 53.  
 **Proveri posle spajanja** — T27.  
-Na stvarnom servisu i PostgreSQL-u zaustaviti dve transakcije i proveriti oba redosleda. Ako brisanje zajednice prvo potvrdi transakciju, zahtev za uklanjanje člana dobija 404. Ako se uklanjanje prvo potvrdi, brisanje se završi i u bazi ostane propisano konačno stanje. Proveriti broj događaja i odsustvo greške međusobnog čekanja. U istom tiketu ispraviti potvrđeni propust.
+**Počni od primera.** Dva zahteva već rade. Ako se prvo obriše zajednica, uklanjanje člana dobija 404. Ako se prvo ukloni član, brisanje zajednice se ipak završava.
+
+**Posebne provere i postojeći dokazi.** Ova dva redosleda su sam zadatak. Kontroliši ih na PostgreSQL-u, proveri krajnje stanje, događaje i završetak bez međusobnog čekanja. Ne dodaj druge parove operacija.
+
+**Ugovor i kriterijumi.** Na stvarnom servisu i PostgreSQL-u zaustaviti dve transakcije i proveriti oba redosleda. Ako brisanje zajednice prvo potvrdi transakciju, zahtev za uklanjanje člana dobija 404. Ako se uklanjanje prvo potvrdi, brisanje se završi i u bazi ostane propisano konačno stanje. Proveriti broj događaja i odsustvo greške međusobnog čekanja. U istom tiketu ispraviti potvrđeni propust.
 
 **T10 · Upravljati kanalima i trajno obrisati zajednicu**  
 **Prethodnici** — T08. **Izvor** — §5.7, §6.5, §7.2, §8.2, odluke 45, 53.  
@@ -155,12 +165,20 @@ Implementirati klijentski sloj autentifikacije. Test sa kontrolisanim HTTP odgov
 **T11b · Uvezati ekrane naloga i uređaja sa stvarnim serverom**  
 **Prethodnici** — T07, T11a. **Izvor** — §7.1, §8.2, §9.5.  
 **Proveri posle spajanja** — T11.  
-U pregledaču registrovati korisnika, prijaviti dva uređaja, izmeniti sopstveni profil i opozvati jednu sesiju. Sačuvati dokaz da drugi uređaj i dalje radi. Proveriti da registracija (201, prazno telo) vodi do zasebne prijave. T11 koristi ove ekrane i preuzima korisnika od prijave do zajednice i poziva.
+**Počni od primera.** Posle registracije vidiš prijavu. Na dva prijavljena uređaja izmeni profil, pa opozovi jedan uređaj. Drugi ostaje prijavljen.
+
+**Posebne provere i postojeći dokazi.** Pokaži tok sa stvarnim serverom. Ponovo koristi provere obnove iz T11a i sesija iz T07.
+
+**Ugovor i kriterijumi.** U pregledaču registrovati korisnika, prijaviti dva uređaja, izmeniti sopstveni profil i opozvati jednu sesiju. Sačuvati dokaz da drugi uređaj i dalje radi. Proveriti da registracija (201, prazno telo) vodi do zasebne prijave. T11 koristi ove ekrane i preuzima korisnika od prijave do zajednice i poziva.
 
 **T11 · Proći kroz prijavu i upravljanje zajednicama u pregledaču**  
 **Prethodnici** — T11b, T09, T10. **Izvor** — §7.1–7.2, §8.2, §9.5–9.6, slučajevi upotrebe.  
 **Proveri posle spajanja** — T15, T16, T24.  
-Korisnik registruje nalog, prijavljuje se, uređuje profil, pregleda i opoziva uređaj. Access token ostaje u memoriji, obnova je serijska. U dva odvojena profila pregledača pokazati kreiranje zajednice, upravljanje pozivom, ulazak drugog člana, promenu zajednice i upravljanje kanalima. Prikazati i napuštanje zajednice i brisanje uz potvrdu Vlasnika. Biranje drugog člana sa stvarne liste, promenu njegove uloge i uklanjanje realizuje T15.
+**Počni od primera.** U jednom prozoru napravi zajednicu i poziv. U drugom uđi pomoću poziva. Pokaži šta se promeni kad član izađe ili Vlasnik potvrdi brisanje.
+
+**Posebne provere i postojeći dokazi.** Proveri rad sa zajednicama i kanalima kroz pregledač. Za prijavu i opoziv iskoristi T11b, a za obnovu T11a. Upravljanje članovima sa liste pripada T15.
+
+**Ugovor i kriterijumi.** Korisnik registruje nalog, prijavljuje se, uređuje profil, pregleda i opoziva uređaj. Access token ostaje u memoriji, obnova je serijska. U dva odvojena profila pregledača pokazati kreiranje zajednice, upravljanje pozivom, ulazak drugog člana, promenu zajednice i upravljanje kanalima. Prikazati i napuštanje zajednice i brisanje uz potvrdu Vlasnika. Biranje drugog člana sa stvarne liste, promenu njegove uloge i uklanjanje realizuje T15.
 
 ## Komunikacija
 
@@ -172,7 +190,11 @@ Isporučiti migracije za channel_state i message, ograničenja za (channel_id, s
 **T12 · Poslati tekstualnu poruku jednom i učitati istoriju**  
 **Prethodnici** — T10, T09, T12a. **Izvor** — §5.9, §6.6, §7.3, §8.2, §10.1.  
 **Proveri posle spajanja** — T13.  
-Tekstualno slanje preko REST-a i listanje istorije sa kursorima. Ponovljeni client_id vraća istu poruku i broj. Pedeset konkurentnih slanja daje seq od 1 do 50 bez rupa. Testirati ograničenje brzine i dužine teksta, nedostajući channel_state i trku slanja sa brisanjem kanala ili opozivom prava u oba redosleda. Slušaoci channel.created/deleted i guild.deleted čiste podatke. Zakasneli created ne vraća obrisani kanal. Prilozi se dodaju u T23.
+**Počni od primera.** Pošalji poruku i pronađi je u istoriji. Ponovi isti zahtev i pokaži da je poruka samo jedna. Pokaži šta se desi sa predugačkim tekstom.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T12a za osnovu u bazi. Na servisu posebno proveri redosled 50 slanja, sukob sa brisanjem ili opozivom i rad slušalaca.
+
+**Ugovor i kriterijumi.** Tekstualno slanje preko REST-a i listanje istorije sa kursorima. Ponovljeni client_id vraća istu poruku i broj. Pedeset konkurentnih slanja daje seq od 1 do 50 bez rupa. Testirati ograničenje brzine i dužine teksta, nedostajući channel_state i trku slanja sa brisanjem kanala ili opozivom prava u oba redosleda. Slušaoci channel.created/deleted i guild.deleted čiste podatke. Zakasneli created ne vraća obrisani kanal. Prilozi se dodaju u T23.
 
 **T13a · Očuvati reviziju poruke i monotono stanje pročitanosti**  
 **Prethodnici** — T01, T12a. **Izvor** — §6.6, §6.13, §7.3.  
@@ -182,7 +204,11 @@ U Message sloju baze isporučiti pristup podacima za izmenu i brisanje i read_st
 **T13 · Menjati i brisati poruke i pratiti nepročitano**  
 **Prethodnici** — T12, T13a. **Izvor** — §5.9, §6.6, §7.3, §8.2, §10.1, odluke 15–18, 46.  
 **Proveri posle spajanja** — T14, T23.  
-Izmena i brisanje poštuju autorstvo, moderaciju i trenutno članstvo. Brisanje prazni tekst i zadržava seq. Konkurentne izmene povećavaju revision, izmena posle brisanja dobija 409. Oznaka pročitanog samo napreduje, a unread vraća oznaku po kanalu. Za prazan kanal bez channel_state potvrditi uspeh za read(0) i 422 za ostale vrednosti. Ponoviti trku sa brisanjem kanala za izmenu, brisanje i read.
+**Počni od primera.** Izmeni poruku, obriši je i pokušaj ponovnu izmenu. Pokaži da starija oznaka pročitanog ne vraća već pročitane poruke među nepročitane.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T13a za pravila revizije i čitanja. Posebno proveri ovlašćenja, prazan kanal bez stanja i propisane istovremene operacije na servisu.
+
+**Ugovor i kriterijumi.** Izmena i brisanje poštuju autorstvo, moderaciju i trenutno članstvo. Brisanje prazni tekst i zadržava seq. Konkurentne izmene povećavaju revision, izmena posle brisanja dobija 409. Oznaka pročitanog samo napreduje, a unread vraća oznaku po kanalu. Za prazan kanal bez channel_state potvrditi uspeh za read(0) i 422 za ostale vrednosti. Ponoviti trku sa brisanjem kanala za izmenu, brisanje i read.
 
 **T14a · Testirati životni ciklus veze i ograničen bafer**  
 **Prethodnici** — T01. **Izvor** — §7.5, §8.3, §9.4.  
@@ -192,7 +218,11 @@ U paketu Real-time implementirati stanje veze, rok za prvi auth okvir, ping/pong
 **T14 · Otvoriti WS vezu i bezbedno dostavljati događaje poruka**  
 **Prethodnici** — T13, T14a. **Izvor** — §5.7, §7.5, §8.3, §9.4, §10.1.  
 **Proveri posle spajanja** — T15, T16, T24, T26.  
-Isporučiti auth/ready, obnovu autentifikacije, pretplatu/odjavu, ping/pong, resync i ograničen bafer konekcije. Otkucaj i svaka zaštićena dostava proveravaju trenutno pravo. Testirati opoziv sa okvirom već u baferu, kvar slušaoca opoziva, nedostupnu bazu i sporog klijenta prema kodovima iz §9.4. Kanal obrisan pre slanja ne dobija zakasneli created. Deleted prima i aktivni član koji kanal nije otvorio. Proveriti primaoce događaja o sesiji, članstvu, zajednici, kanalima, porukama i pročitanosti iz §5.7. Opoziv sesije uskraćuje samo taj uređaj (REST 401), a uklanjanje člana uskraćuje zajednicu na svim njegovim uređajima (REST 403). File događaje proverava T24.
+**Počni od primera.** Prijavi uređaj i primi poruku otvorenog kanala. Opozovi tu sesiju i pokaži da joj sledeća poruka ne stiže.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T14a za vezu i bafer. Na stvarnoj vezi proveri prava primalaca, već pripremljenu dostavu posle opoziva i ugovorene prekide.
+
+**Ugovor i kriterijumi.** Isporučiti auth/ready, obnovu autentifikacije, pretplatu/odjavu, ping/pong, resync i ograničen bafer konekcije. Otkucaj i svaka zaštićena dostava proveravaju trenutno pravo. Testirati opoziv sa okvirom već u baferu, kvar slušaoca opoziva, nedostupnu bazu i sporog klijenta prema kodovima iz §9.4. Kanal obrisan pre slanja ne dobija zakasneli created. Deleted prima i aktivni član koji kanal nije otvorio. Proveriti primaoce događaja o sesiji, članstvu, zajednici, kanalima, porukama i pročitanosti iz §5.7. Opoziv sesije uskraćuje samo taj uređaj (REST 401), a uklanjanje člana uskraćuje zajednicu na svim njegovim uređajima (REST 403). File događaje proverava T24.
 
 **T15a · Prikazati članove, uloge i dostupne radnje**  
 **Prethodnici** — T02. **Izvor** — §7.2, §7.5, §8.2 i slučajevi upotrebe.  
@@ -202,7 +232,11 @@ Napraviti ekran članova sa listom, prisustvom i komandama po ulozi, uz kontroli
 **T15 · Prikazati članove, profile i prisustvo na uređajima**  
 **Prethodnici** — T11, T14, T15a. **Izvor** — §7.5, §8.1–8.3, §10.1, odluke 22b–22c, 30, 52.  
 **Proveri posle spajanja** — T27.  
-Povezati ekran članova i upravljačke kontrole sa stvarnim API-jem. API proverava read pre čitanja članova i prisustva. Nečlan i bivši član dobijaju 403 bez tih čitanja. Prazan skup prisutnih daje svima online=false. Prva i poslednja veza korisnika menjaju prisustvo samo za ovlašćene primaoce. Zatvaranje jedne od dve veze zadržava korisnika na mreži. U pregledaču Vlasnik sa liste bira člana, dodeljuje i oduzima Administratora i uklanja člana. Administrator ne može da ukloni Vlasnika ili drugog Administratora.
+**Počni od primera.** Otvori dve veze istog člana. Zatvori jednu i pokaži da je i dalje na mreži. Sa liste promeni ulogu i pokaži koju radnju Administrator ne sme da izvrši.
+
+**Posebne provere i postojeći dokazi.** Poveži prikaz iz T15a sa stvarnim API-jem. Posebno proveri pristup podacima pre čitanja i kome stižu promene prisustva.
+
+**Ugovor i kriterijumi.** Povezati ekran članova i upravljačke kontrole sa stvarnim API-jem. API proverava read pre čitanja članova i prisustva. Nečlan i bivši član dobijaju 403 bez tih čitanja. Prazan skup prisutnih daje svima online=false. Prva i poslednja veza korisnika menjaju prisustvo samo za ovlašćene primaoce. Zatvaranje jedne od dve veze zadržava korisnika na mreži. U pregledaču Vlasnik sa liste bira člana, dodeljuje i oduzima Administratora i uklanja člana. Administrator ne može da ukloni Vlasnika ili drugog Administratora.
 
 **T16a · Primeniti REST snimak i WS izmene na stanje razgovora**  
 **Prethodnici** — nema. **Izvor** — §5.9, §7.3, §9.5, odluka 46.  
@@ -217,7 +251,11 @@ Implementirati klijentsku logiku koja na rupu u seq, resync ili ponovno poveziva
 **T16 · Razgovarati u pregledaču i nastaviti posle prekida veze**  
 **Prethodnici** — T11, T14, T16b. **Izvor** — §5.9, §7.3, §8.3, §9.5–9.6.  
 **Proveri posle spajanja** — T25.  
-Povezati slanje, istoriju, izmenu, brisanje, moderaciju i nepročitano. U dve sesije proveriti promenu read stanja. Prekid WS-a, resync i rupa u seq pokreću nadoknadu i osvežavanje poslednje strane. Događaj koji stigne posle REST snimka sme da promeni prikaz samo uz važeću reviziju. Obrisana poruka ostaje obrisana. Ponovljeno slanje zadržava client_id, pri brisanju kanala tokom slanja korisnikov nacrt ostaje dostupan.
+**Počni od primera.** Pošalji poruku i pročitaj je na drugom uređaju. Prekini vezu, propusti poruku i po povratku je vidi tačno jednom. Proveri da nacrt ostaje ako kanal nestane tokom slanja.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T16a, T16b i T16c za revizije, nadoknadu i prikaz. Na stvarnom REST-u i WS-u pokaži da promene i brisanja ostaju ispravni posle prekida.
+
+**Ugovor i kriterijumi.** Povezati slanje, istoriju, izmenu, brisanje, moderaciju i nepročitano. U dve sesije proveriti promenu read stanja. Prekid WS-a, resync i rupa u seq pokreću nadoknadu i osvežavanje poslednje strane. Događaj koji stigne posle REST snimka sme da promeni prikaz samo uz važeću reviziju. Obrisana poruka ostaje obrisana. Ponovljeno slanje zadržava client_id, pri brisanju kanala tokom slanja korisnikov nacrt ostaje dostupan.
 
 ## Materijali i njihova veza sa razgovorom
 
@@ -229,17 +267,29 @@ Isporučiti migraciju file.folder i test nad PostgreSQL-om. Ista imena korenih f
 **T17 · Organizovati foldere i podfoldere zajednice**  
 **Prethodnici** — T08, T17a. **Izvor** — §6.7, §6.13, §7.4, §8.2.  
 **Proveri posle spajanja** — T18.  
-Prikaz korena i sadržaja foldera, kreiranje, preimenovanje, premeštanje i brisanje praznog foldera. Testirati podfolder, nedozvoljen ciklus, roditelja u drugoj zajednici, prava autora/upravljača i 409 za neprazan folder. Emitovati folder.changed. Vezu sa gotovim resursom dodaje T22.
+**Počni od primera.** Napravi podfolder i premesti ga. Pokušaj da roditelja premestiš u njegov podfolder. Pri brisanju nepraznog foldera očekuj 409.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T17a za ograničenja baze. Na servisu proveri prava, granicu zajednice i objavu promene foldera.
+
+**Ugovor i kriterijumi.** Prikaz korena i sadržaja foldera, kreiranje, preimenovanje, premeštanje i brisanje praznog foldera. Testirati podfolder, nedozvoljen ciklus, roditelja u drugoj zajednici, prava autora/upravljača i 409 za neprazan folder. Emitovati folder.changed. Vezu sa gotovim resursom dodaje T22.
 
 **T18a · Uslovno promeniti stanje jednog otpremanja u bazi**  
 **Prethodnici** — T01, T17a. **Izvor** — §6.7, §7.4, odluke 47, 51.  
 **Proveri posle spajanja** — T18.  
-Napraviti migraciju file.upload i pristup podacima za početak, evidentiranje isteka i prelaz pending → verifying. U testu nad PostgreSQL-om deset uslovnih upisa na isti red daje samo jedan uspešan prelaz, a istekli zahtev čuva razlog i MIME tip. Objava događaja u istoj transakciji, potpis i provera otpremaoca ostvaruju se i dokazuju u T18.
+**Počni od primera.** Za isti red deset zahteva pokušava da pokrene proveru fajla. Samo jedan uspeva. Za istekli zahtev pokaži sačuvan razlog i tip fajla.
+
+**Posebne provere i postojeći dokazi.** Istovremeni upisi na stvarnom PostgreSQL-u su cilj ovog tiketa. Jedan kontrolisan ogled pokriva deset pokušaja. Događaj, potpis i identitet pripadaju T18.
+
+**Ugovor i kriterijumi.** Napraviti migraciju file.upload i pristup podacima za početak, evidentiranje isteka i prelaz pending → verifying. U testu nad PostgreSQL-om deset uslovnih upisa na isti red daje samo jedan uspešan prelaz, a istekli zahtev čuva razlog i MIME tip. Objava događaja u istoj transakciji, potpis i provera otpremaoca ostvaruju se i dokazuju u T18.
 
 **T18 · Započeti otpremanje, obnoviti URL i prihvatiti complete**  
 **Prethodnici** — T05, T09, T17, T18a. **Izvor** — §6.7, §7.4 koraci 1–6, §8.2, odluke 40–43, 47, 51.  
 **Proveri posle spajanja** — T19.  
-Isporučiti četiri upload rute sa propisanim pravima i statusima. Početak trajno čuva MIME tip, očekivanu veličinu i heš, proverava folder i maksimum. Posle restarta obnovljeni PUT koristi originalni tip i veličinu. Deset konkurentnih complete zahteva na isti upload daje samo jedan trajni upload.completed sa podacima iz §5.7. Pomoću kontrolisanog testnog slušaoca prebrojati potvrđene objave pre završetka obrade (postupak u vodiču). Po isteku pending otpremanja GET prikazuje expired/deadline_exceeded bez upisa. Zakasneli complete trajno upisuje istek i vraća 410 bez događaja. Proveriti obnovu samo u pending i uskraćivanje bivšem članu. Ishod sa pravim slušaocem proverava T19.
+**Počni od primera.** Pokreni otpremanje i obnovi adresu dok je stanje pending. Pošalji complete na vreme, pa na zasebnom isteklom primeru pokaži odgovor 410.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T18a za promenu stanja. Posebno proveri prava i obnovu posle restarta. Za deset zahteva dokaži jednu trajnu objavu kontrolisanim slušaocem.
+
+**Ugovor i kriterijumi.** Isporučiti četiri upload rute sa propisanim pravima i statusima. Početak trajno čuva MIME tip, očekivanu veličinu i heš, proverava folder i maksimum. Posle restarta obnovljeni PUT koristi originalni tip i veličinu. Deset konkurentnih complete zahteva na isti upload daje samo jedan trajni upload.completed sa podacima iz §5.7. Pomoću kontrolisanog testnog slušaoca prebrojati potvrđene objave pre završetka obrade (postupak u vodiču). Po isteku pending otpremanja GET prikazuje expired/deadline_exceeded bez upisa. Zakasneli complete trajno upisuje istek i vraća 410 bez događaja. Proveriti obnovu samo u pending i uskraćivanje bivšem članu. Ishod sa pravim slušaocem proverava T19.
 
 **T19a · Povezati resurs, verziju i blob u šemi File**  
 **Prethodnici** — T17a. **Izvor** — §6.7, §6.13.  
@@ -249,7 +299,11 @@ Isporučiti migracije za blob, resource i resource_version i ograničenja veza. 
 **T19 · Verifikovati nepromenljiv snimak i finalizovati materijal**  
 **Prethodnici** — T18, T19a. **Izvor** — §6.7, §7.4, §10.1, odluke 41, 47–48, 51, 55.  
 **Proveri posle spajanja** — T20, T21.  
-Slušalac pravi ili koristi postojeći verify snimak, proverava veličinu i SHA-256, kopira u files pre transakcije. Pod propisanim bravama ponovo proverava sesiju iz complete, prava, folder i objekat kratkim stat pozivom. Upisuje blob, resurs, verziju 1 sa originalnim MIME tipom, opcionu stavku foldera i ishod. Deset complete zahteva i ponovna isporuka daju jedan resurs. Dva stvarna otpremanja istog sadržaja daju dva resursa sa zajedničkim blobom. Prepis staging-a ne menja proverene bajtove. Testirati razloge size_mismatch, hash_mismatch, content_missing, access_revoked i target_folder_missing tokom verifikacije i finalizacije, privremeni kvar i restart posle complete. Istek pre complete pokriva T18.
+**Počni od primera.** Ispravan fajl daje jedan materijal. Ponovna obrada istog zahteva ne pravi kopiju materijala. Pogrešan sadržaj ima jasan razlog odbijanja.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T18 i T19a. Odvojeno dokaži nepromenljivost snimka, deljenje sadržaja, ponovne provere prava, ugovorene razloge odbijanja i oporavak.
+
+**Ugovor i kriterijumi.** Slušalac pravi ili koristi postojeći verify snimak, proverava veličinu i SHA-256, kopira u files pre transakcije. Pod propisanim bravama ponovo proverava sesiju iz complete, prava, folder i objekat kratkim stat pozivom. Upisuje blob, resurs, verziju 1 sa originalnim MIME tipom, opcionu stavku foldera i ishod. Deset complete zahteva i ponovna isporuka daju jedan resurs. Dva stvarna otpremanja istog sadržaja daju dva resursa sa zajedničkim blobom. Prepis staging-a ne menja proverene bajtove. Testirati razloge size_mismatch, hash_mismatch, content_missing, access_revoked i target_folder_missing tokom verifikacije i finalizacije, privremeni kvar i restart posle complete. Istek pre complete pokriva T18.
 
 **T20a · Očistiti samo blob bez referenci pod bravom**  
 **Prethodnici** — T05, T19a. **Izvor** — §7.4, §10.1, odluke 49, 57.  
@@ -259,22 +313,38 @@ U File modulu izdvojiti zajedničku transakcionu operaciju čišćenja jednog he
 **T20 · Dovršiti oporavak i čišćenje odbijene finalizacije**  
 **Prethodnici** — T19, T10, T20a. **Izvor** — §5.7, §7.4, §10.1, odluke 49, 55, 57.  
 **Proveri posle spajanja** — T27.  
-Testovima prekida pokriti svaku tačku iz tabele oporavka u §7.4. Zadržana kopija dopušta opoziv, nestali objekat posle kopije izaziva novu kopiju, istekao stat ostavlja verifying. Posle potvrđenog odbijanja isti trajni događaj čisti nereferenciranu kopiju u zasebnoj transakciji pod bravom bloba, čak i ako je nestao upload red. Ponovljena isporuka čuva sadržaj drugog resursa. Testirati kvar čišćenja posle commit-a ishoda i guild.deleted sa čišćenjem u dva koraka. Proveriti i istek privremenog sadržaja pre kasnog restarta.
+**Počni od primera.** Posle prekida nastavi obradu. Posle odbijanja ukloni samo kopiju koju niko ne koristi. Pokaži da sadržaj drugog materijala ostaje čitljiv.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T20a. U tabeli oporavka iz §7.4 poveži svaku propisanu tačku prekida sa dokazom i dopuni samo praznine.
+
+**Ugovor i kriterijumi.** Testovima prekida pokriti svaku tačku iz tabele oporavka u §7.4. Zadržana kopija dopušta opoziv, nestali objekat posle kopije izaziva novu kopiju, istekao stat ostavlja verifying. Posle potvrđenog odbijanja isti trajni događaj čisti nereferenciranu kopiju u zasebnoj transakciji pod bravom bloba, čak i ako je nestao upload red. Ponovljena isporuka čuva sadržaj drugog resursa. Testirati kvar čišćenja posle commit-a ishoda i guild.deleted sa čišćenjem u dva koraka. Proveriti i istek privremenog sadržaja pre kasnog restarta.
 
 **T21 · Preuzeti i trajno obrisati resurs**  
 **Prethodnici** — T19, T20a. **Izvor** — §6.13, §7.4, §8.2, §10.1, odluke 43, 49, 54.  
 **Proveri posle spajanja** — T22, T23, T24.  
-Metapodaci i 302 za preuzimanje proveravaju članstvo u pravoj zajednici. Potpisani GET nosi originalno ime i tip. Proveriti istek novih zahteva posle 300 s za GET i 15 min za staging PUT i odbijanje izdavanja novog URL-a posle opoziva. Brisanje proverava pravo i autorstvo u transakciji. Testirati opoziv koji prvi bude potvrđen, deljeni blob, poslednju referencu i kvar skladišta pre završetka čišćenja.
+**Počni od primera.** Preuzmi fajl sa originalnim imenom i tipom. Posle opoziva ne dobijaš novu adresu. Brisanje jednog materijala čuva drugi sa istim sadržajem.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T05 za potpisane adrese i T20a za čišćenje. Posebno potvrdi rokove, prava pri brisanju, poslednju referencu i kvar skladišta.
+
+**Ugovor i kriterijumi.** Metapodaci i 302 za preuzimanje proveravaju članstvo u pravoj zajednici. Potpisani GET nosi originalno ime i tip. Proveriti istek novih zahteva posle 300 s za GET i 15 min za staging PUT i odbijanje izdavanja novog URL-a posle opoziva. Brisanje proverava pravo i autorstvo u transakciji. Testirati opoziv koji prvi bude potvrđen, deljeni blob, poslednju referencu i kvar skladišta pre završetka čišćenja.
 
 **T22 · Dodavati postojeći materijal u foldere i uklanjati vezu**  
 **Prethodnici** — T21. **Izvor** — §6.7, §6.13, §7.4, §8.2.  
 **Proveri posle spajanja** — T25.  
-Isporučiti dve rute za folder_item i dopuniti prikaz sadržaja foldera. Isti resurs može biti u više foldera iste zajednice. Uklanjanje veze čuva resurs i ostale veze. Testirati ovlašćenja dodavaoca i upravljača, pokušaj mešanja zajednica i konkurentno dodavanje tokom trajnog brisanja. Posle potvrđenih transakcija nema stavke koja pokazuje na nepostojeći resurs.
+**Počni od primera.** Dodaj isti materijal u dva foldera. Ukloni ga iz jednog i preuzmi iz drugog. Pokušaj povezivanja sa drugom zajednicom mora biti odbijen.
+
+**Posebne provere i postojeći dokazi.** Proveri ovlašćenja i istovremeno dodavanje i trajno brisanje. Veza posle završetka ne sme da vodi do obrisanog resursa.
+
+**Ugovor i kriterijumi.** Isporučiti dve rute za folder_item i dopuniti prikaz sadržaja foldera. Isti resurs može biti u više foldera iste zajednice. Uklanjanje veze čuva resurs i ostale veze. Testirati ovlašćenja dodavaoca i upravljača, pokušaj mešanja zajednica i konkurentno dodavanje tokom trajnog brisanja. Posle potvrđenih transakcija nema stavke koja pokazuje na nepostojeći resurs.
 
 **T23 · Priložiti materijal poruci**  
 **Prethodnici** — T13, T21. **Izvor** — §6.6, §7.3–7.4, §8.1, odluke 20–21, 40.  
 **Proveri posle spajanja** — T25.  
-Message poziva File.authorize_attach i File.describe preko javnog API-ja. Član može da pošalje poruku samo sa prilogom i da priloži tuđi vidljiv materijal iste zajednice. Tuđi nedostupan resurs se odbija pre dodele seq. Ponovljena poruka čuva jedan skup priloga. Posle trajnog brisanja resursa istorija označava obrisan prilog, a preuzimanje daje 404. Posle brisanja poruke istorija više ne vraća njen tekst i prilog, a isti materijal i dalje može da se preuzme.
+**Počni od primera.** Pošalji samo prilog. Pokaži kako istorija izgleda posle brisanja materijala, a na drugom primeru da brisanje poruke čuva materijal.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T12 za ponavljanje poruke i T21 za preuzimanje. Na granici modula proveri da nedostupan prilog ne zauzme broj i da se prilozi ne dupliraju.
+
+**Ugovor i kriterijumi.** Message poziva File.authorize_attach i File.describe preko javnog API-ja. Član može da pošalje poruku samo sa prilogom i da priloži tuđi vidljiv materijal iste zajednice. Tuđi nedostupan resurs se odbija pre dodele seq. Ponovljena poruka čuva jedan skup priloga. Posle trajnog brisanja resursa istorija označava obrisan prilog, a preuzimanje daje 404. Posle brisanja poruke istorija više ne vraća njen tekst i prilog, a isti materijal i dalje može da se preuzme.
 
 **T24a · Prikazati prenos, verifikaciju i ishod otpremanja**  
 **Prethodnici** — T02. **Izvor** — §7.4, §9.5 i skice otpremanja.  
@@ -284,7 +354,11 @@ Isporučiti frontend komponentu sa testovima uz kontrolisane odgovore iz ugovora
 **T24 · Dostaviti događaje materijala i prikazati otpremanje**  
 **Prethodnici** — T11, T14, T21, T24a. **Izvor** — §5.7, §7.4–7.5, §9.5–9.6 i skice otpremanja.  
 **Proveri posle spajanja** — T25.  
-Povezati File događaje sa WS dostavom i napraviti frontend tok od izbora fajla i računanja SHA-256 do direktnog PUT-a i complete. Prikazati napredak, zatim obradu, pa potvrđen ishod. Bez WS obaveštenja klijent periodično čita status. Pratiti stvarne WS okvire. upload.rejected dobija samo ovlašćeni otpremalac, upload.completed ostaje interni događaj, a resource.deleted na klijentu ne sadrži interni blob_sha256. Proveriti primaoce resource.created/deleted i folder.changed prema §5.7. Za 413 korisnik bira drugi fajl bez automatskog ponavljanja istog. Testirati i obnovu isteklog potpisa, opoziv i razlog neuspeha.
+**Počni od primera.** Pošalji fajl i prati napredak do ishoda. Bez obaveštenja ishod i dalje postaje vidljiv. Posle 413 izaberi drugi fajl.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T24a za prikaz i T14 za vezu. Posebno proveri stvarne primaoce i sadržaj okvira, obnovu potpisa i ponašanje posle opoziva.
+
+**Ugovor i kriterijumi.** Povezati File događaje sa WS dostavom i napraviti frontend tok od izbora fajla i računanja SHA-256 do direktnog PUT-a i complete. Prikazati napredak, zatim obradu, pa potvrđen ishod. Bez WS obaveštenja klijent periodično čita status. Pratiti stvarne WS okvire. upload.rejected dobija samo ovlašćeni otpremalac, upload.completed ostaje interni događaj, a resource.deleted na klijentu ne sadrži interni blob_sha256. Proveriti primaoce resource.created/deleted i folder.changed prema §5.7. Za 413 korisnik bira drugi fajl bez automatskog ponavljanja istog. Testirati i obnovu isteklog potpisa, opoziv i razlog neuspeha.
 
 **T25a · Prikazati navigaciju kroz foldere i izbor postojećeg priloga**  
 **Prethodnici** — T02. **Izvor** — §7.3–7.4, §8.2, §9.6.  
@@ -294,29 +368,49 @@ Isporučiti komponentu za koren i podfoldere, izbor postojećeg resursa za prilo
 **T25 · Povezati biblioteku materijala i razgovor u pregledaču**  
 **Prethodnici** — T16, T22, T23, T24, T25a. **Izvor** — §7.3–7.4, §8.2, §9.6 i slučajevi upotrebe.  
 **Proveri posle spajanja** — T27.  
-Korisnik prolazi hijerarhiju foldera, upravlja folderima i vezama, preuzima i briše resurs u okviru svojih dozvola. Dodaje gotov materijal ili otprema novi za prilog. Demonstrirati prenos dokumenta jednog člana, prilaganje iz razgovora drugog člana i preuzimanje iz istorije. Uklanjanje stavke iz foldera čuva funkcionalan prilog. Trajno brisanje menja prikaz tog priloga.
+**Počni od primera.** Jedan član otpremi dokument, drugi ga priloži i preuzme iz razgovora. Uklanjanje iz foldera čuva prilog, a trajno brisanje menja prikaz.
+
+**Posebne provere i postojeći dokazi.** Iskoristi T25a za navigaciju i izbor. U pregledaču proveri povezani tok i dozvole uz postojeće provere materijala i priloga.
+
+**Ugovor i kriterijumi.** Korisnik prolazi hijerarhiju foldera, upravlja folderima i vezama, preuzima i briše resurs u okviru svojih dozvola. Dodaje gotov materijal ili otprema novi za prilog. Demonstrirati prenos dokumenta jednog člana, prilaganje iz razgovora drugog člana i preuzimanje iz istorije. Uklanjanje stavke iz foldera čuva funkcionalan prilog. Trajno brisanje menja prikaz tog priloga.
 
 ## Priprema i provera pilota
 
 **T26a · Pokrenuti proxy za aplikaciju i poseban domen za fajlove**  
 **Prethodnici** — T01, T02, T05. **Izvor** — §3.2–3.5, §10.1.  
 **Proveri posle spajanja** — T26.  
-Napraviti deploy konfiguraciju odvojenu od razvojnog Compose fajla. Poslužiti stvarni statički frontend, proslediti health/API saobraćaj i preuzeti objekat preko blob domena. Proveriti CORS, TLS, ograničenje izloženih portova i zaglavlja. Lokalna domena i razvojni sertifikat dovoljni su za ovaj dokaz. U T26 se ponavlja korisnički tok kroz isti proxy sa stvarnim WS-om.
+**Počni od primera.** Otvori klijent preko proxy-ja, proveri da API odgovara i preuzmi objekat sa odvojenog domena.
+
+**Posebne provere i postojeći dokazi.** Posebno proveri TLS, CORS, portove i zaglavlja. Lokalni sertifikat je dovoljan. Stvarna WS veza pripada T26.
+
+**Ugovor i kriterijumi.** Napraviti deploy konfiguraciju odvojenu od razvojnog Compose fajla. Poslužiti stvarni statički frontend, proslediti health/API saobraćaj i preuzeti objekat preko blob domena. Proveriti CORS, TLS, ograničenje izloženih portova i zaglavlja. Lokalna domena i razvojni sertifikat dovoljni su za ovaj dokaz. U T26 se ponavlja korisnički tok kroz isti proxy sa stvarnim WS-om.
 
 **T26 · Postaviti jednu instancu iza TLS proxy-ja**  
 **Prethodnici** — T03, T14, T26a. **Izvor** — §3, §7.4, §10.1, odluke 2, 34, 39.  
 **Proveri posle spajanja** — T27.  
-Isporučiti ponovljivo postavljanje sa trajnim volumenima, statičkim frontendom, rutama /api i /ws, posebnim blob domenom, CORS-om i zaglavljima iz U7. Za proveru preuzimanja na ovom infrastrukturnom tiketu koristiti stvarni potpisani GET adaptera iz T05; rutu resursa proveravaju T21 i T27. Proveriti iz spoljnog okruženja očekivane portove, preuzimanje sa zaglavljima i dozvoljeno poreklo u pregledaču. Provera zdravlja uključuje bazu i RustFS. Logovi i primer konfiguracije omogućavaju dijagnozu. Izbor ili plaćanje hostinga zahteva poseban dogovor.
+**Počni od primera.** Otvori aplikaciju preko TLS-a i uspostavi stvarnu WS vezu. Preuzmi objekat potpisanom adresom iz T05. Proveri zdravlje baze i skladišta.
+
+**Posebne provere i postojeći dokazi.** Ponovo koristi postavku T26a. Spolja proveri portove, poreklo i zaglavlja. Preuzimanje kroz rutu resursa pripada T21 i T27.
+
+**Ugovor i kriterijumi.** Isporučiti ponovljivo postavljanje sa trajnim volumenima, statičkim frontendom, rutama /api i /ws, posebnim blob domenom, CORS-om i zaglavljima iz U7. Za proveru preuzimanja na ovom infrastrukturnom tiketu koristiti stvarni potpisani GET adaptera iz T05; rutu resursa proveravaju T21 i T27. Proveriti iz spoljnog okruženja očekivane portove, preuzimanje sa zaglavljima i dozvoljeno poreklo u pregledaču. Provera zdravlja uključuje bazu i RustFS. Logovi i primer konfiguracije omogućavaju dijagnozu. Izbor ili plaćanje hostinga zahteva poseban dogovor.
 
 **T27 · Proveriti spojene tokove i osnovni oporavak**  
 **Prethodnici** — T10b, T15, T20, T25, T26. **Izvor** — §5.7, §9.4–9.6, §10.1, §10.3, §10.5, obim MVP-a.  
 **Proveri posle spajanja** — T28.  
-Sa dva korisnika, dve zajednice i više sesija izvršiti funkcionalnu matricu grešaka kroz stvarni API, WS i pregledač. Povezati svaku stavku §10.1 sa postojećim izvršivim testom i dopuniti praznine. Prekid procesa i nedostupnost skladišta proveriti malim skupom podataka. Poruke ostaju dostupne kada RustFS otkaže, nezavršeni događaj se obradi pri restartu. Proveriti brisanje zajednice kroz sve module i opoziv uz neuspešan slušalac. Obnoviti bazu i objekte iz usklađene rezervne kopije u praznom okruženju. Potvrditi da su članstvo, istorija i bajtovi priloga dostupni posle obnove.
+**Počni od primera.** Prikaži da poruke rade dok je skladište nedostupno. Posle restarta pokaži dovršenu obradu. Posle obnove proveri članstvo, istoriju i sadržaj priloga.
+
+**Posebne provere i postojeći dokazi.** Ovo je zajednička provera sistema. Poveži matricu grešaka i §10.1 sa dokazima, dopuni samo praznine i proveri brisanje, opoziv i oporavak na stvarnoj postavci.
+
+**Ugovor i kriterijumi.** Sa dva korisnika, dve zajednice i više sesija izvršiti funkcionalnu matricu grešaka kroz stvarni API, WS i pregledač. Povezati svaku stavku §10.1 sa postojećim izvršivim testom i dopuniti praznine. Prekid procesa i nedostupnost skladišta proveriti malim skupom podataka. Poruke ostaju dostupne kada RustFS otkaže, nezavršeni događaj se obradi pri restartu. Proveriti brisanje zajednice kroz sve module i opoziv uz neuspešan slušalac. Obnoviti bazu i objekte iz usklađene rezervne kopije u praznom okruženju. Potvrditi da su članstvo, istorija i bajtovi priloga dostupni posle obnove.
 
 **T28 · Ponoviti prvu sesiju sekcije na kandidatu za pilot**  
 **Prethodnici** — T27. **Izvor** — §0.2, §10.5, §11, skice i obim.  
 **Proveri posle spajanja** — završna demonstracija i odluka o pilotu.  
-Na čistoj instalaciji drugi učesnik prati objavljena projektna uputstva uz sintetičke naloge. Vlasnik kreira zajednicu i poziv, član ulazi, razmenjuje poruke i dokument u folderu, ponovo se povezuje i preuzima isti dokument. Zabeležiti verziju kandidata, komande, rezultate, poznata ograničenja i eventualne blokirajuće nalaze. Posle ispravke ponoviti pogođene provere. Sekcija na osnovu tih rezultata odlučuje o puštanju pilot-korisnika.
+**Počni od primera.** Na čistoj instalaciji prođite od poziva do poruke i dokumenta. Posle ponovnog povezivanja preuzmite isti dokument.
+
+**Posebne provere i postojeći dokazi.** Drugi učesnik prati uputstvo na kandidatu za pilot. Iskoristite rezultate T27. Proverava se nova instalacija, bez ponavljanja studentskih izlaganja.
+
+**Ugovor i kriterijumi.** Na čistoj instalaciji drugi učesnik prati objavljena projektna uputstva uz sintetičke naloge. Vlasnik kreira zajednicu i poziv, član ulazi, razmenjuje poruke i dokument u folderu, ponovo se povezuje i preuzima isti dokument. Zabeležiti verziju kandidata, komande, rezultate, poznata ograničenja i eventualne blokirajuće nalaze. Posle ispravke ponoviti pogođene provere. Sekcija na osnovu tih rezultata odlučuje o puštanju pilot-korisnika.
 
 ## Kada treba podeliti prevelik tiket
 

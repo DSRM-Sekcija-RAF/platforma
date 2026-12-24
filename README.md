@@ -24,6 +24,7 @@ Na [tabli zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1) svaki �
 | Izbor tiketa i zavisnosti | [Raspodela i svih 47 tiketa](docs/roadmap-mvp.md) · [Kako se ažurira tabla](docs/nacin-rada.md) |
 | Kloniranje, prvi test i nastavak posle spajanja | [Lokalni početak — konkretni koraci za svih osmoro](docs/lokalni-pocetak.md) |
 | Kada završiti tiket i gde zabeležiti dodatne primedbe | [Granice pregleda](docs/nacin-rada.md#kada-je-tiket-završen) |
+| Koliko primera izabrati i šta pokazati na sesiji | [Razumljivi testovi](docs/razumljivi-testovi.md) · Već prikazani rad se ne izlaže ponovo. |
 | Dogovor sa LLM agentom, TDD i nezavisan pregled | [Rad sa LLM-om — promptovi i obrađen primer](docs/vodic-za-rad-sa-llm.md) |
 | Grana tiketa i predaja PR-a | [Grane i predaja](CONTRIBUTING.md) · [Završna provera svih testova](CONTRIBUTING.md#završna-provera-pre-spajanja) |
 

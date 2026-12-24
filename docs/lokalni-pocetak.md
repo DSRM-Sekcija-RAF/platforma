@@ -58,7 +58,7 @@ Frontend može da razvija ekran ili klijentsku logiku uz kontrolisane HTTP i WS 
 
 Otvori klon na svojoj grani i upotrebi početni prompt iz [vodiča za rad sa LLM-om](vodic-za-rad-sa-llm.md). Dodaj mu ovaj zahtev:
 
-> Pročitaj moju karticu i odgovarajući red u vodiču za lokalni početak. Proveri koje alate i fajlove već imam. Predloži najmanju lokalnu postavku, prvi scenario i komandu kojom mogu lično da ga ponovim. Navedi šta ovaj test dokazuje i koji integracioni tiket kasnije proverava ceo tok. Sačekaj moj dogovor o scenarijima pre izmene koda.
+> Pročitaj moju karticu i odgovarajući red u vodiču za lokalni početak. Proveri koje alate i fajlove već imam. Primeni [pravila za razumljive testove](razumljivi-testovi.md). Predloži najmanju lokalnu postavku, prvi scenario i komandu kojom mogu lično da ga ponovim. Navedi šta ovaj test dokazuje i koji integracioni tiket kasnije proverava ceo tok. Sačekaj moj dogovor o scenarijima pre izmene koda.
 
 Posle dogovora agent pokreće prvi test, pokazuje zbog kog očekivanja je pao i tek onda implementira ponašanje. Problemi sa instalacijom rešavaju se pre beleženja TDD rezultata. Uz tiket sačuvaj radni direktorijum, verzije alata, stvarnu komandu, primer pada i rezultat nakon ispravke. Ako pišeš prvi test za komponentu koja tek nastaje, koristiš komande i putanje iz svoje grane.
 

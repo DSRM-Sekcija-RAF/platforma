@@ -316,3 +316,20 @@ describe('S10 — smena stanja veze i povratak bez duplikata', () => {
     expect(redovi[3].textContent).toContain('tekst poruke 4')
   })
 })
+
+it('S12 — i prazan kanal pokazuje prekid, nadoknadu i povratak veze', () => {
+  const kanal = { poruke: [] }
+  const { rerender } = render(<RazgovorKanala kanal={kanal} />)
+  expect(screen.queryByRole('status')).toBeNull()
+
+  for (const [veza, tekst] of [
+    ['prekinuto', 'Veza je prekinuta.'],
+    ['nadoknada', 'Nadoknada je u toku.'],
+    ['povezano', 'Veza je uspostavljena.'],
+  ] as const) {
+    rerender(<RazgovorKanala kanal={kanal} veza={veza} />)
+    expect(screen.getByRole('status').textContent).toBe(tekst)
+    expect(screen.getByText('Još nema poruka.')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+  }
+})

@@ -72,7 +72,7 @@ export default function RazgovorKanala({ kanal, ucitajStarije, veza }: Props) {
   const status = veza ? <p role="status">{STATUS_VEZE[veza]}</p> : null
 
   if (sortirane.length === 0) {
-    return <p>Još nema poruka.</p>
+    return <>{status}<p>Još nema poruka.</p></>
   }
 
   return (

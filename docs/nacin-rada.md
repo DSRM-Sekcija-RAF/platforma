@@ -2,6 +2,32 @@
 
 Tiket obično preuzima jedan student. Za nedeljiv tok mogu ga preuzeti dvoje, a po potrebi najviše troje ukupno. Svako odgovara za svoj deo implementacije i testova. Jedan nosilac koordinira dogovor o scenarijima, rad agenata, svež LLM pregled celog PR-a i spajanje u `dev`. Ljudski pregled je dobrovoljan. Mentor proverava kandidata za `main`. Predlog je da svako u jednom trenutku aktivno razvija jedan tiket. Ako je tiket blokiran, nosilac beleži razlog i može uzeti drugu spremnu karticu iz nedeljnog izbora.
 
+## Kada je tiket završen
+
+**Pre prvog testa** zapiši kriterijume prihvatanja, dogovorene scenarije i granice zadatka. Uključi obavezne provere iz specifikacije koje se odnose na taj tiket. Time je obim dogovoren. Novi predlog agenta ga ne proširuje.
+
+**Jedan nezavisan pregled** obuhvata ceo diff. Za svaku primedbu prvo odluči šta sa njom.
+
+| Šta je uočeno | Postupak |
+|---|---|
+| Nije ispunjen konkretan kriterijum, izmena kvari postojeće ponašanje pokriveno dogovorom ili obavezna provera pada ili nedostaje. | Navedi tačan kriterijum ili proveru. Otkloni problem u okviru tiketa i ponovi pogođene provere. |
+| Novi slučaj van dogovora ozbiljno ugrožava osnovni rad aplikacije. | Izuzetno, zaustavi spajanje i odmah obavesti mentora. Ukratko opiši konkretan sled događaja i posledicu. Mentor odlučuje o minimalnoj neophodnoj ispravci. |
+| Drugi slučaj van obima, dodatna varijanta, predlog za poboljšanje ili optimizaciju. | [Zabeleži jednom](#odloženi-nalazi) i nastavi. Bez dodatnog istraživanja, testa, izmene koda ili čekanja odobrenja. |
+
+Primeri za izuzetak su upis na tuđem nalogu, nepovratan gubitak podataka ili nemogućnost pokretanja aplikacije u podržanom okruženju. Sama oznaka „visok prioritet” koju dodeli agent nije dovoljna. Ako prazan kanal već ispunjava dogovorene kriterijume, dodatni prikaz stanja veze može se samo zabeležiti.
+
+**Posle ispravke** recenzent proverava samo ranije utvrđene blokade i neposredne posledice izmenjenih redova. Ne pokreće novu potragu za slučajevima. Ako dogovoreni rezultat i dalje izostaje, pokaži mentoru konkretan neuspeh umesto da započinješ novi krug opšteg pregleda.
+
+**Završi i pređi dalje** kada su kriterijumi ispunjeni, blokade rešene, dokaz zabeležen i sve obavezne provere na aktuelnom `dev` uspešne. Usklađivanje grana i dalje zahteva ceo CI. Odložene primedbe ne sprečavaju spajanje, izdanje ni preuzimanje sledećeg tiketa. Ista granica važi pri proveri izdanja i za već spojene tikete.
+
+### Odloženi nalazi
+
+Zapiši jednu kratku napomenu u opisu PR-a ili komentaru na postojećem PR-u ili tiketu. Ako je isti nalaz već zabeležen, dovoljan je link. Započni rečima **Odloženi nalaz**. Evidenciju možeš pregledati [u PR-ovima](https://github.com/DSRM-Sekcija-RAF/platforma/pulls?q=is%3Apr%20in%3Abody%2Ccomments%20%22Odlo%C5%BEeni%20nalaz%22) i [u tiketima](https://github.com/DSRM-Sekcija-RAF/platforma/issues?q=is%3Aissue%20in%3Abody%2Ccomments%20%22Odlo%C5%BEeni%20nalaz%22), uključujući zatvorene. GitHub čuva datum i vezu sa izmenom. Ne objavljuj osetljive podatke.
+
+> Odloženi nalaz · [deo aplikacije] · [kada se javlja] · [šta korisnik primeti] · [zašto osnovni tok ostaje upotrebljiv]
+
+Zapis nema nosioca, rok ni karticu na tabli. Ne vraća se automatski u plan posle MVP-a. Može ostati trajno odložen. Tek ako tim naknadno odluči da ga rešava, otvara zaseban tiket sa svojim kriterijumima. Prethodni tiket ostaje završen.
+
 ## Pet kolona Kanban table
 
 | Kolona | Kada kartica pripada ovde | Kada napreduje |
@@ -9,7 +35,7 @@ Tiket obično preuzima jedan student. Za nedeljiv tok mogu ga preuzeti dvoje, a 
 | Planirano | Tiket je u roadmapu. Prethodnik, ugovor ili odluka još se čekaju. | Svi prethodnici su na `dev`, a obim i kriterijumi su jasni. |
 | Spremno za rad | Student može odmah da preuzme tiket. | Nosilac ga preuzme i započne dogovor sa agentom. |
 | U radu | Nosilac razjašnjava scenarije ili sprovodi TDD sa agentom. | Dogovorene provere prolaze i izmena je spremna za nezavisni pregled. |
-| Provera i spajanje | Nosilac vodi nezavisan LLM pregled, integraciju sa `dev` i završne provere. | Kada svi postojeći automatski testovi prođu uz aktuelni `dev` i nosilac spoji PR, kartica prelazi u Spojeno u dev. Ako nalaz traži doradu koda, vraća se u U radu. |
+| Provera i spajanje | Nosilac vodi nezavisan LLM pregled, integraciju sa `dev` i završne provere. | Kada svi postojeći automatski testovi prođu uz aktuelni `dev` i nosilac spoji PR, kartica prelazi u Spojeno u dev. Samo blokada koja traži doradu koda vraća tiket u U radu. |
 | Spojeno u dev | PR je spojen u razvojnu granu i dokazi su uz tiket ili PR. | Nosilac može demonstrirati rezultat na sesiji. |
 
 Za neočekivanu blokadu dodati oznaku **blokirano** i uz tiket navesti razlog, vezu ka odluci ili prethodniku i šta omogućava nastavak. Kartica zadržava fazu u kojoj je zastala. Mentor odmah dobija obrazloženje ako je potrebna promena arhitekture.
@@ -40,6 +66,6 @@ Predloženi ritam za rok od tri do četiri nedelje je kratak pregled table i `de
 
 Čim grupa tiketa daje smislen scenario za demonstraciju, mentor beleži SHA izabranog komita na `dev`. Primer je trenutak kada jedan član može da pozove drugog u zajednicu. Za svako izdanje mentor otvara kratkotrajnu granu, npr. `release/sesija-01`, sa tog komita i podnosi PR prema `main`. Ta grana ostaje na izabranom komitu dok se kandidat proverava i spaja.
 
-U PR-u izdanja navesti uključene tikete, SHA kandidata i ciljnog `main`, dokaz završne provere i scenario koji je mentor lično proverio. Na kandidatu proveriti i da se zajedno mogu izvršiti migracije i ključni tok koji prolazi kroz više tiketa. Novi komiti na `dev` mogu da čekaju sledeće izdanje. Ako kandidat zahteva popravku, mentor vraća nalaz nosiocu. Najjednostavnije je ispraviti problem kroz tiket na `dev`, izabrati novi kandidat i ponoviti provere svih izmena koje sada ulaze. Za svaku novu verziju kandidata zabeležiti novi SHA.
+U PR-u izdanja navesti uključene tikete, SHA kandidata i ciljnog `main`, dokaz završne provere i scenario koji je mentor lično proverio. Na kandidatu proveriti i da se zajedno mogu izvršiti migracije i ključni tok koji prolazi kroz više tiketa. Novi komiti na `dev` mogu da čekaju sledeće izdanje. Samo kod [blokirajućeg nalaza](#kada-je-tiket-završen) mentor dogovara ko preuzima ispravku. Najjednostavnije je ispraviti problem kroz tiket na `dev`, izabrati novi kandidat i ponoviti provere svih izmena koje sada ulaze. Za svaku novu verziju kandidata zabeležiti novi SHA.
 
 Na predloženom rezultatu spajanja sa aktuelnim `main`-om moraju proći svi postojeći automatski testovi. Uz PR izdanja prilažu se uspešno izvršavanje GitHub Actions i rezultati dodatnih provera na istoj kombinaciji ako su predviđene izdavanjem. Ako se `main` pomeri, ponoviti proveru istog kandidata u kombinaciji sa novim `main`. Za novo Actions izvršavanje može se zatvoriti pa ponovo otvoriti isti PR izdanja (okidač `reopened`). Proveriti da novo izvršavanje koristi novi osnovni SHA. Kada je rezultat prihvaćen, mentor spaja provereni kandidat u `main` običnim merge commit-om koji čuva zajedničku istoriju. Na PR-u izdanja vidi se koji su tiketi ušli u `main`.

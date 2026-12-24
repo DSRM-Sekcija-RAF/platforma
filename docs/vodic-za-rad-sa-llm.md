@@ -33,6 +33,8 @@ Obično radiš sam. Ako delite nedeljiv tok, radite u paru ili, po potrebi, utro
 
 ## 2. Dogovorite scenarije pre prvog testa
 
+Pre rada primeni [pravilo o završetku tiketa](nacin-rada.md#kada-je-tiket-završen). Kada se pojavi dodatna ideja, prvo proveri da li je uopšte deo dogovora.
+
 Prođi kroz predlog kao korisnik i kao autor testa. Za svaki scenario pitaj „Šta bih izmerio da razlikujem ispravno ponašanje od greške?” Dogovorite i šta izlazi iz obima. Ako već postoji odgovor u specifikaciji, primenite ga. Ako je u pitanju lokalna implementaciona odluka, ti biraš između obrazloženih opcija. Ako izbor određuje novo obećanje prema korisniku ili drugom modulu, menja drugi tiket ili su dva izvora u sukobu, primeni odeljak 5. Neslaganje između tiketa i usvojene arhitekture rešava se postupkom iz odeljka 5.
 
 ### Obrađen primer — korisnik ponavlja join
@@ -56,7 +58,9 @@ Zamisli tiket za `POST /invites/{code}/join`. Korisnik je prijavljen. [Tok pridr
 Odobravam TDD za dogovorene scenarije [navedi ih]. Kreni od [scenario].
 Samostalno radi u malim red/green/refactor ciklusima. Posle svakog ciklusa
 sačuvaj stvarni dokaz i pokreni relevantnu regresiju. Nastavi na sledeći
-dogovoreni scenario. Ako treba promeniti očekivanje ili obim, stani,
+dogovoreni scenario. Za nove slučajeve van obima primeni pravilo iz
+docs/nacin-rada.md. Obične primedbe samo izdvoj za zapis, bez dodatnih
+testova i popravki. Ako dogovoreni scenario zahteva promenu ugovora, stani,
 objasni zašto, ponudi opcije i sačekaj moju odluku.
 ```
 
@@ -97,12 +101,22 @@ Nezavisno pregledaj izmenu za [tiket] prema [aktuelni origin/dev].
 Pročitaj tiket i usvojene ugovore, pa pregledaj ceo diff i testove,
 uključujući lokalne izmene. Prati podatke kroz granice modula,
 transakcije, ovlašćenja i događaje koji su relevantni za ovaj tiket.
-Za svaki nalaz navedi fajl i mesto, ugovor, scenario u kome nastaje
-problem i proveru koja bi ga otkrila. Razdvoji potvrđeno od otvorenog.
-Ako nemaš nalaze, navedi koje si putanje proverio. Samo izvesti.
+Primeni „Kada je tiket završen” iz docs/nacin-rada.md. Pregledaj jednom.
+Za blokadu navedi koji dogovoreni kriterijum ili obavezna provera ne prolazi,
+gde je problem i kako ga pokazati. Van obima prijavi kao izuzetak samo
+konkretnu ozbiljnu posledicu po osnovni rad aplikacije. Ostalo sažmi
+za evidenciju bez daljeg istraživanja. Ne proširuj kriterijume.
+Ako nema blokada, jasno reci da je pregled završen. Samo izvesti.
 ```
 
-Na primer, recenzent može primetiti da ponovljeni join vraća `200` i čuva ulogu, ali ipak objavi drugi `member.joined`. Potvrdi nalaz testom koji meri razliku u broju događaja, popravi kod i ponovi regresiju. Vrati izmenjeni diff i dokaz nezavisnom recenzentu. Traži da ponovo proveri svaki nalaz i posledice ispravke. U zapisu poveži svaki nalaz sa ispravkom i rezultatom ponovne provere. Ponovi postupak dok su nalazi otvoreni.
+Na primer, recenzent može primetiti da ponovljeni join vraća `200` i čuva ulogu, ali ipak objavi drugi `member.joined`. Potvrdi nalaz testom koji meri razliku u broju događaja, popravi kod i ponovi regresiju. Ovo je već dogovoren zahtev iz odeljka 2. [Dodatne nalaze](nacin-rada.md#odloženi-nalazi) van obima samo evidentiraj, osim kritičnog izuzetka iz pravila. Posle ispravke daj recenzentu sledeći prompt.
+
+```text
+Proveri samo ispravke blokada [spisak] i njihove neposredne posledice.
+Za svaku reci da li sada prolazi dogovoreni scenario. Nemoj ponovo
+pregledati ceo tiket, dodavati scenarije ni tražiti nova poboljšanja.
+Ako blokada ostaje, opiši je za razgovor sa mentorom. Završi pregled.
+```
 
 **Ako je opravdana promena dizajna, javi mentoru odmah.** Zaustavi rad koji zavisi od promene. Pošalji važeći ugovor, konkretan slučaj u kome pravi problem, razmotrene opcije i posledice po druge tikete. Na sesiji sekcije raspravite predlog i zabeležite odluku. Ako je promena prihvaćena, prvo međusobno usaglasite arhitekturu, dnevnik odluka, pogođene ugovore, tikete i scenarije. Kada pregled dokumentacije potvrdi da su svi pogođeni ugovori usaglašeni, nastavi zavisnu implementaciju prema očekivanjima dogovorenim sa tobom. Ako postojeći dizajn ostaje na snazi, ispravite implementaciju prema njemu.
 

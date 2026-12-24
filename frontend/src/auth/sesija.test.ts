@@ -250,3 +250,103 @@ describe('T11a · obnova sesije u klijentu', () => {
     expect(brojPozivaNa(pozivi, '/guilds')).toBe(2) // original + ponovljen
   })
 })
+
+describe('T11a · zakasneli odgovori posle promene sesije', () => {
+  const istek = { status: 401, greska: 'token_expired' }
+  const opoziv = { status: 401, greska: 'token_revoked' }
+  const token = (access_token: string) => ({ status: 200, telo: { access_token } })
+
+  it.each([istek, opoziv, { status: 200, telo: 'privatni podaci A' }])(
+    'S11: odgovor A %j posle prijave B ne menja sesiju, ne vraća podatke i ne ponavlja upis',
+    async (odgovor) => {
+      const kasni = otvorenaObnova()
+      const { transport, pozivi } = transportSa(z => {
+        if (z.putanja === '/auth/login') return token('B')
+        if (z.putanja === '/profil') return opoziv
+        return z.token === 'STARI' ? kasni.obnova : { status: 201 }
+      })
+      let odjave = 0
+      const stanje = ulogovano()
+      const k = napraviKlijent({ stanje, transport, naOdjava: () => { odjave++ } })
+      const upis = k.zahtevaj('POST', '/guilds', { name: 'Izbor A' })
+      await k.zahtevaj('GET', '/profil')
+      expect(stanje.accessToken).toBeNull()
+      await k.prijavi('b@test.rs', 'primer')
+      kasni.pusti(odgovor)
+      const rezultat = await upis
+
+      expect(pozivi.filter(z => z.putanja === '/guilds').map(z => z.token)).toEqual(['STARI'])
+      expect(brojPozivaNa(pozivi, '/auth/refresh')).toBe(0)
+      expect(stanje.accessToken).toBe('B')
+      expect(odjave).toBe(1)
+      expect(rezultat).toEqual({ ok: false, kod: 'sesija_promenjena', poruka: '' })
+    },
+  )
+
+  it.each([token('A2'), opoziv])('S12: stara obnova %j ne utiče na novu obnovu', async odgovor => {
+    const a = otvorenaObnova()
+    const b = otvorenaObnova()
+    let obnove = 0
+    const { transport, pozivi } = transportSa(z => {
+      if (z.putanja === '/auth/login') return token('B')
+      if (z.putanja === '/auth/refresh') return ++obnove === 1 ? a.obnova : b.obnova
+      return z.token === 'B2' ? { status: 200 } : istek
+    })
+    const stanje = ulogovano()
+    let odjave = 0
+    const k = napraviKlijent({ stanje, transport, naOdjava: () => { odjave++ } })
+    const stari = k.zahtevaj('POST', '/stari')
+    await Promise.resolve()
+    expect(obnove).toBe(1)
+    await k.prijavi('b@test.rs', 'primer')
+    const novi = k.zahtevaj('GET', '/novi')
+    await Promise.resolve()
+    expect(obnove).toBe(2)
+    a.pusti(odgovor)
+    expect((await stari).ok).toBe(false)
+    expect(stanje.accessToken).toBe('B')
+    const drugi = k.zahtevaj('GET', '/drugi')
+    await Promise.resolve()
+    expect(obnove).toBe(2)
+    b.pusti(token('B2'))
+    expect((await Promise.all([novi, drugi])).every(r => r.ok)).toBe(true)
+    expect(stanje.accessToken).toBe('B2')
+    expect(brojPozivaNa(pozivi, '/stari')).toBe(1)
+    expect(odjave).toBe(0)
+  })
+
+  it('S13: opoziv na ponovljenom zahtevu A ne odjavljuje B', async () => {
+    const kasni = otvorenaObnova()
+    const ponovljen = otvorenaObnova()
+    const { transport } = transportSa(z => {
+      if (z.putanja === '/auth/login') return token('B')
+      if (z.putanja === '/auth/refresh') return token('A2')
+      if (z.token === 'STARI') return istek
+      ponovljen.pusti({ status: 200 })
+      return kasni.obnova
+    })
+    const stanje = ulogovano()
+    const k = napraviKlijent({ stanje, transport, naOdjava: () => {} })
+    const upis = k.zahtevaj('POST', '/guilds')
+    await ponovljen.obnova
+    await k.prijavi('b@test.rs', 'primer')
+    kasni.pusti(opoziv)
+    expect((await upis).ok).toBe(false)
+    expect(stanje.accessToken).toBe('B')
+  })
+})
+
+it('S14: zakasnela prva prijava ne prepisuje uspešnu drugu', async () => {
+  const kasni = otvorenaObnova()
+  let poziv = 0
+  const { transport } = transportSa(() =>
+    ++poziv === 1 ? kasni.obnova : { status: 200, telo: { access_token: 'B' } },
+  )
+  const stanje: StanjeSesije = { accessToken: null }
+  const k = napraviKlijent({ stanje, transport, naOdjava: () => {} })
+  const prva = k.prijavi('a@test.rs', 'primer')
+  expect((await k.prijavi('b@test.rs', 'primer')).ok).toBe(true)
+  kasni.pusti({ status: 200, telo: { access_token: 'A' } })
+  expect((await prva).ok).toBe(false)
+  expect(stanje.accessToken).toBe('B')
+})

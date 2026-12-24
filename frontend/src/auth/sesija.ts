@@ -58,23 +58,24 @@ const NALOG_ONEMOGUCEN = 'Nalog je blokiran. Obratite se administratoru.'
 const NEMA_PRISTUP = 'Nemate pristup'
 
 export function napraviKlijent(opcije: OpcijeKlijenta): Klijent {
-  // S1: jedna obnova u toku — svi zahtevi koji stignu dok traje je čekaju
-  // (serijska obnova). Promise se čuva dok se ne razreši, pa se druge
-  // istovremene zahteva kače na isti, bez novog /auth/refresh poziva.
-  let obnovaUToku: Promise<boolean> | null = null
+  // Identitet sesije se menja pri prijavi i odjavi. Obnova menja samo token.
+  // Svaki zahtev pamti objekat svoje sesije pre prvog čekanja.
+  type Sesija = { obnova?: Promise<boolean> }
+  let aktivna: Sesija = {}
+  let poslednjaPrijava = 0
+  const promenjena = { ok: false, kod: 'sesija_promenjena', poruka: '' } as const
 
-  function obnovi(): Promise<boolean> {
-    if (obnovaUToku) return obnovaUToku
-    obnovaUToku = (async () => {
+  function obnovi(sesija: Sesija): Promise<boolean> {
+    if (sesija.obnova) return sesija.obnova
+    sesija.obnova = (async () => {
       const odgovor = await opcije.transport({ metoda: 'POST', putanja: '/auth/refresh' })
+      if (sesija !== aktivna) return false
       const telo = odgovor.telo as { access_token?: string } | undefined
-      if (odgovor.status === 200 && telo?.access_token) {
-        opcije.stanje.accessToken = telo.access_token
-        return true
-      }
-      return false
-    })().finally(() => { obnovaUToku = null })
-    return obnovaUToku
+      if (odgovor.status !== 200 || !telo?.access_token) return false
+      opcije.stanje.accessToken = telo.access_token
+      return true
+    })().finally(() => { sesija.obnova = undefined })
+    return sesija.obnova
   }
 
   const posalji = (metoda: string, putanja: string, telo?: unknown) =>
@@ -82,7 +83,8 @@ export function napraviKlijent(opcije: OpcijeKlijenta): Klijent {
 
   // S2: sesija je mrtva (refresh odbijen) — brišemo stanje i javljamo UI
   // da vrati ekran za prijavu.
-  function uglaviSesiju() {
+  function odjavi() {
+    aktivna = {}
     opcije.stanje.accessToken = null
     opcije.naOdjava()
   }
@@ -90,14 +92,17 @@ export function napraviKlijent(opcije: OpcijeKlijenta): Klijent {
   return {
     // S0: prijava šalje /auth/login i čuva access token iz tela odgovora.
     prijavi: async (email, lozinka) => {
+      const pokusaj = ++poslednjaPrijava
       const odgovor = await opcije.transport({
         metoda: 'POST',
         putanja: '/auth/login',
         // Ugovor §7.1: telo je { email, password } — engleski ključevi u API-ju.
         telo: { email, password: lozinka },
       })
+      if (pokusaj !== poslednjaPrijava) return { ok: false, poruka: '' }
       const telo = odgovor.telo as { access_token?: string } | undefined
       if (odgovor.status === 200 && telo?.access_token) {
+        aktivna = {}
         opcije.stanje.accessToken = telo.access_token
         return { ok: true }
       }
@@ -119,27 +124,25 @@ export function napraviKlijent(opcije: OpcijeKlijenta): Klijent {
       // S9: token koji nosi ovaj zahtev — ako se između slanja i 401 odgovora
       // sesija već obnovila (neko drugi je završio obnovu), ne pokrećemo novu:
       // ponovimo zahtev sa trenutnim tokenom iz stanja.
+      const sesija = aktivna
       const poslanToken = opcije.stanje.accessToken
       let odgovor = await posalji(metoda, putanja, telo)
+      if (sesija !== aktivna) return promenjena
+
       if (odgovor.status === 401 && odgovor.greska === 'token_expired') {
         const trenutni = opcije.stanje.accessToken
         const vecObnovljena = trenutni !== null && trenutni !== poslanToken
-        if (vecObnovljena || (await obnovi())) {
-          odgovor = await posalji(metoda, putanja, telo)
-          // S10: opoziv može stići i na PONOVLJENI zahtev (posle uspešne
-          // obnove) — bez ovog drugi odgovor pada u generičku grešku i
-          // sesija ostaje živa, suprotno §9.5 (opozvana sesija → prijava).
-          if (odgovor.status === 401 && odgovor.greska === 'token_revoked') {
-            uglaviSesiju()
-          }
-        } else {
-          uglaviSesiju()
+        const uspelo = vecObnovljena || await obnovi(sesija)
+        if (sesija !== aktivna) return promenjena
+        if (!uspelo) {
+          odjavi()
+          return { ok: false, kod: odgovor.greska, poruka: '' }
         }
-      // S3: token_revoked na zaštićenom zahtevu — ne pokušavamo obnovu
-      // (server je već rekao da je sesija mrtva), odmah čišćenje i prijava.
-      } else if (odgovor.status === 401 && odgovor.greska === 'token_revoked') {
-        uglaviSesiju()
+        odgovor = await posalji(metoda, putanja, telo)
+        if (sesija !== aktivna) return promenjena
       }
+      // Opoziv na prvom ili ponovljenom zahtevu važi samo za njegovu sesiju.
+      if (odgovor.status === 401 && odgovor.greska === 'token_revoked') odjavi()
       // S7: 403 forbidden — server je odbio pristup ruti, NE sesiju:
       // bez obnove, bez odjave, stanje netaknuto; poruka je doslovan string
       // iz issue-a, pa je držimo u konstanti.

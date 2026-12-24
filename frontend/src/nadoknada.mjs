@@ -43,22 +43,6 @@ function mapaUToku(stanje) {
   return mapa;
 }
 
-// Kao jedna operacija po ključu: ako je već u toku, vrati postojeće obećanje.
-function jedanPut(stanje, kljuc, operacija) {
-  const mapa = mapaUToku(stanje);
-  const aktivna = mapa.get(kljuc);
-  if (aktivna) return aktivna;
-  const obecanje = (async () => {
-    try {
-      await operacija();
-    } finally {
-      mapa.delete(kljuc);
-    }
-  })();
-  mapa.set(kljuc, obecanje);
-  return obecanje;
-}
-
 // ── Odlaganje (kolaboraciono, bez pravih tajmera) ──────────────────────────
 // Test ubacuje lažnu pauzu kroz deps; podrazumevano odlaganje je nulto, pa
 // modul nikad ne koristi prave tajmere (pravilo 4).
@@ -115,43 +99,38 @@ function maxSeq(poruke) {
   return m;
 }
 
-// ── Petlja nove nadoknade (§7.3, §9.5) ─────────────────────────────────────
-// GET messages?after_seq=<poslednji>&limit=100 dok stranica ne dođe kraća od
-// limita, ODNOSNO — kad ciljni last_seq postoji (okvir subscribed, §8.3) —
-// dok nadoknada ne dostigne cilj, i preko kratke stranice.
-// Petlja vodi SOPSTVENU poziciju od početnog seq-a (odSeq): lastSeq kanala ne
-// sme da „pobegne" unapred preko WS poruke većeg seq-a dok nadoknada traje.
-// Zaštita: zahtev bez ikakvog pomaka u seq prekida petlju.
-async function nadoknadiNove(stanje, kanalId, transport, { cilj, pauza, odSeq } = {}) {
+// Samo odgovor na after_seq pomera kursor čitanja. Najveći viđeni WS seq
+// može biti daleko ispred njega. Sledeći poziv za isti kanal sme da podigne
+// cilj dok GET traje, čak i ako je odgovor već napravljen na serveru.
+async function nadoknadiNove(stanje, kanalId, transport, posao, pauza) {
   const url = `/channels/${kanalId}/messages`;
-  let pozicija = odSeq !== undefined ? odSeq : (stanje.kanali[kanalId].lastSeq ?? 0);
   for (;;) {
+    // Ovaj GET pokriva sve dotadašnje zahteve za osvežavanje. Novi resync
+    // tokom čekanja traži sledeći GET čak i kad smo dostigli poznati cilj.
+    posao.nove = false;
+    posao.osvezi = false;
+    const preZahteva = posao.cilj;
     const odgovor = await getSaPonavljanjem(
-      transport,
-      url,
-      { after_seq: pozicija, limit: LIMIT_NOVIH },
-      pauza,
+      transport, url, { after_seq: posao.pozicija, limit: LIMIT_NOVIH }, pauza,
     );
     const strana = odgovor.poruke ?? [];
     const primljeno = maxSeq(strana);
-    const pomak = strana.length > 0 && primljeno > pozicija ? primljeno : pozicija;
-
-    if (strana.length > 0) {
-      const pre = stanje.kanali[kanalId];
-      let noviKanal = primeniStranu(pre, strana);
-      if (noviKanal === pre) noviKanal = { ...pre };
-      noviKanal = { ...noviKanal, lastSeq: Math.max(pre.lastSeq ?? 0, primljeno) };
-      upisiKanal(stanje, kanalId, noviKanal);
+    const kanal = stanje.kanali[kanalId];
+    if (!kanal) return;
+    if (strana.length) {
+      upisiKanal(stanje, kanalId, {
+        ...primeniStranu(kanal, strana),
+        lastSeq: Math.max(kanal.lastSeq ?? 0, primljeno),
+      });
     }
 
-    const dostigaoCilj = cilj !== undefined && primljeno >= cilj;
-    if (dostigaoCilj) return;
-    if (strana.length < LIMIT_NOVIH) {
-      if (cilj === undefined) return; // kratka strana → kraj (grana A)
-      if (primljeno <= pozicija) return; // bez pomaka ka cilju → kraj (zaštita)
-      // grana B (§8.3): kratka strana, ali cilj nije dostignut → nastavi
-    }
-    pozicija = pomak;
+    const napredak = primljeno > posao.pozicija;
+    if (napredak) posao.pozicija = primljeno;
+    if (posao.cilj !== undefined && posao.pozicija >= posao.cilj && !posao.doKraja) return;
+    if (strana.length < LIMIT_NOVIH && (posao.cilj ?? 0) <= posao.pozicija) return;
+    // Prazan odgovor može da prethodi novoj rupi. Bez novog cilja i
+    // bez napretka se zaustavljamo da ne ponavljamo isti zahtev zauvek.
+    if (!napredak && posao.cilj === preZahteva) return;
   }
 }
 
@@ -164,18 +143,56 @@ async function ucitajPoslednjuStranu(stanje, kanalId, transport, { pauza } = {})
     { limit: LIMIT_STRANE },
     pauza,
   );
+  if (!stanje.kanali[kanalId]) return;
   const noviKanal = primeniStranu(stanje.kanali[kanalId], odgovor.poruke ?? []);
   upisiKanal(stanje, kanalId, noviKanal);
 }
 
-// Puna nadoknada jednog kanala: nove poruke + poslednja strana (§7.3, §9.5).
-async function nadoknadiKanal(stanje, kanalId, transport, opste = {}) {
-  await jedanPut(stanje, `nove:${kanalId}`, () =>
-    nadoknadiNove(stanje, kanalId, transport, opste),
-  );
-  await jedanPut(stanje, `strana:${kanalId}`, () =>
-    ucitajPoslednjuStranu(stanje, kanalId, transport, opste),
-  );
+// Jedna petlja po kanalu. Ako stigne nova rupa tokom poslednje strane,
+// stari snimak nije dovoljan i treba još jedan prolaz. Okvir subscribed
+// sam traži samo nove poruke, do last_seq (§8.3).
+function nadoknadiKanal(stanje, kanalId, transport, { odSeq, cilj, pauza, samoNove = false } = {}) {
+  if (!stanje.kanali[kanalId]) return;
+  const mapa = mapaUToku(stanje);
+  const aktivan = mapa.get(kanalId);
+  if (aktivan) {
+    if (cilj !== undefined && cilj > (aktivan.cilj ?? -1)) {
+      aktivan.cilj = cilj;
+      aktivan.nove = true;
+    }
+    if (cilj === undefined) {
+      aktivan.osvezi = true;
+      aktivan.nove = true;
+    }
+    if (!samoNove) {
+      aktivan.doKraja = true;
+      aktivan.poslednja = true;
+    }
+    return aktivan.obecanje;
+  }
+
+  const posao = {
+    pozicija: odSeq ?? stanje.kanali[kanalId].lastSeq ?? 0,
+    cilj, nove: true, osvezi: false, doKraja: !samoNove, poslednja: !samoNove,
+  };
+  mapa.set(kanalId, posao);
+  posao.obecanje = (async () => {
+    try {
+      while (stanje.kanali[kanalId] && (posao.nove || posao.poslednja)) {
+        if (posao.nove) {
+          await nadoknadiNove(stanje, kanalId, transport, posao, pauza);
+          if (posao.cilj !== undefined && posao.pozicija >= posao.cilj) posao.nove = false;
+          if (posao.osvezi) posao.nove = true;
+        } else {
+          posao.poslednja = false;
+          await ucitajPoslednjuStranu(stanje, kanalId, transport, { pauza });
+        }
+      }
+    } finally {
+      mapa.delete(kanalId);
+    }
+  })();
+  return posao.obecanje;
 }
 
 // Ista nadoknada za sve pretplaćene kanale, redosledom pretplata (§9.5).
@@ -201,9 +218,9 @@ export async function primiOkvir(stanje, okvir, transport, deps = {}) {
 
   if (okvir.type === 'subscribed') {
     const kanalId = okvir.channel_id;
-    await jedanPut(stanje, `nove:${kanalId}`, () =>
-      nadoknadiNove(stanje, kanalId, transport, { ...deps, cilj: okvir.last_seq }),
-    );
+    await nadoknadiKanal(stanje, kanalId, transport, {
+      ...deps, cilj: okvir.last_seq, samoNove: true,
+    });
     return stanje;
   }
 
@@ -227,15 +244,10 @@ export async function primiOkvir(stanje, okvir, transport, deps = {}) {
       // 2. rupa u seq (§9.5): propuštene poruke se nadoknađuju after_seq od
       //    poslednjeg seq-a PRE ove poruke (lastSeq je već skočio na seq).
       if (seq > staroLastSeq + 1) {
-        await jedanPut(stanje, `nove:${kanalId}`, () =>
-          nadoknadiNove(stanje, kanalId, transport, { ...deps, odSeq: staroLastSeq }),
-        );
-        // §7.3: rupa nosi i poslednju stranu — u njoj stižu izmene i
-        // brisanja nastala dok smo preskakali seq. Isti dedupe obrazac kao
-        // nadoknadiKanal: jednom tačno jednom, i uz više istovremenih okidača.
-        await jedanPut(stanje, `strana:${kanalId}`, () =>
-          ucitajPoslednjuStranu(stanje, kanalId, transport, deps),
-        );
+        // Sama WS poruka je već sačuvana. Nedostaje najviše do seq - 1.
+        await nadoknadiKanal(stanje, kanalId, transport, {
+          ...deps, odSeq: staroLastSeq, cilj: seq - 1,
+        });
       }
       return stanje;
     }

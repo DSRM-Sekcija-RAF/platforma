@@ -2,6 +2,12 @@
 
 Tiket obično preuzima jedan student. Za nedeljiv tok mogu ga preuzeti dvoje, a po potrebi najviše troje ukupno. Svako odgovara za svoj deo implementacije i testova. Jedan nosilac koordinira dogovor o scenarijima, rad agenata, svež LLM pregled celog PR-a i spajanje u `dev`. Ljudski pregled je dobrovoljan. Mentor proverava kandidata za `main`. Predlog je da svako u jednom trenutku aktivno razvija jedan tiket. Ako je tiket blokiran, nosilac beleži razlog i može uzeti drugu spremnu karticu iz nedeljnog izbora.
 
+## Dogovor o testovima i izlaganju
+
+[Pravila za razumljive testove](razumljivi-testovi.md) važe za novi rad i sledeće izmene na započetim tiketima. **Već izloženi deo je završen i niko ga ne izlaže ponovo.** Za ranije napisan, još neprikazan rad student bira primer iz postojećih testova. Nema naknadnog prepisivanja ili dopune zapisa.
+
+Pri pripremi tiketa mentor i nosilac odvajaju nekoliko primera koje student razume od posebnih obaveznih provera. Prvo koriste postojeće dokaze. Kad nedostaje zahtevna provera, dogovaraju ko će je sprovesti i kako će pokazati rezultat pre spajanja. Za novi rad student ume svojim rečima da objasni svaki svoj novi test. Na sesiji pokazuje reprezentativan primer i objašnjava koju grešku otkriva. Mentor ne traži obilazak celog skupa testova ili ponavljanje prethodnog izlaganja.
+
 ## Kada je tiket završen
 
 **Pre prvog testa** zapiši kriterijume prihvatanja, dogovorene scenarije i granice zadatka. Uključi obavezne provere iz specifikacije koje se odnose na taj tiket. Time je obim dogovoren. Novi predlog agenta ga ne proširuje.

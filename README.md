@@ -15,6 +15,8 @@ posluži i drugim zajednicama.
 
 ## Počni ovde
 
+**[Kako nastavljamo rad na tiketima](docs/smernice-za-dalji-rad.md)** — poruka sekciji o obimu zadataka, izboru testova i izlaganju.
+
 Aktuelni kod i uputstva za studentske tikete nalaze se na [razvojnoj grani `dev`](https://github.com/DSRM-Sekcija-RAF/platforma/tree/dev). Na `main` se objavljuju proverena izdanja. Repozitorijum i [tiketi](https://github.com/DSRM-Sekcija-RAF/platforma/issues) su javni. Pristup radnoj tabli imaju članovi tima.
 
 Na [tabli zadataka](https://github.com/orgs/DSRM-Sekcija-RAF/projects/1) svaki član bira slobodan tiket iz kolone **Spremno za rad**, dodeljuje ga sebi i pomera u **U radu**. U tiketu su opis ponašanja, prethodnici i deo specifikacije koji treba pročitati. Oznake poput T02 koriste se i u roadmapu i u naslovima GitHub tiketa.

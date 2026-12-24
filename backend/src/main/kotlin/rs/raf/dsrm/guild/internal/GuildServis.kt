@@ -3,15 +3,25 @@ package rs.raf.dsrm.guild.internal
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import rs.raf.dsrm.guild.ChannelCreated
+import rs.raf.dsrm.guild.ChannelDeleted
+import rs.raf.dsrm.guild.ChannelInfo
+import rs.raf.dsrm.guild.ChannelNotFound
+import rs.raf.dsrm.guild.ChannelPage
+import rs.raf.dsrm.guild.ChannelResult
+import rs.raf.dsrm.guild.ChannelSummary
+import rs.raf.dsrm.guild.ChannelUpdated
 import rs.raf.dsrm.guild.CreatedGuild
 import rs.raf.dsrm.guild.Forbidden
 import rs.raf.dsrm.guild.Guild
+import rs.raf.dsrm.guild.GuildDeleted
 import rs.raf.dsrm.guild.GuildNotFound
 import rs.raf.dsrm.guild.GuildPage
 import rs.raf.dsrm.guild.GuildSummary
+import rs.raf.dsrm.guild.InvalidChannelPosition
 import rs.raf.dsrm.guild.Invite
 import rs.raf.dsrm.guild.InviteInvalid
 import rs.raf.dsrm.guild.JoinResult
@@ -34,6 +44,129 @@ class GuildServis(
 ) : Guild {
 
   @Transactional(propagation = Propagation.MANDATORY)
+  override fun deleteGuild(userId: UUID, guildId: UUID) {
+    // Kao pri uklanjanju člana, zajednica se zaključava pre bilo kog članstva (§7.2).
+    val vlasnik = jdbc.queryForList("select owner_id from guild.guild where id = ? for update", UUID::class.java, guildId)
+      .singleOrNull() ?: throw GuildNotFound()
+    if (vlasnik != userId) throw Forbidden()
+    val status = statusZaIzmenu(guildId, userId)
+    val uloga = ulogaClana(guildId, userId) ?: throw Forbidden()
+    if (!RolePolicy.canDeleteGuild(status, uloga)) throw Forbidden()
+
+    // I napuštanje zaključava člana pre brisanja njegove uloge. Zadržavamo isti redosled brava.
+    jdbc.queryForList("select user_id from guild.member where guild_id = ? for update", UUID::class.java, guildId)
+    jdbc.update("delete from guild.member_role where guild_id = ?", guildId)
+    jdbc.update("delete from guild.member where guild_id = ?", guildId)
+    jdbc.update("delete from guild.channel where guild_id = ?", guildId)
+    jdbc.update("delete from guild.role where guild_id = ?", guildId)
+    // V12 kaskadno uklanja pozive. Potrošači dobijaju jednu objavu za celu zajednicu.
+    jdbc.update("delete from guild.guild where id = ?", guildId)
+    dogadjaji.publishEvent(GuildDeleted(guildId))
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  override fun deleteChannel(userId: UUID, channelId: UUID) {
+    val kanal = kanalZaIzmenu(userId, channelId)
+    // DELETE čeka postojeće KEY SHARE brave. Posle brisanja pomeramo samo kanale iza njega.
+    jdbc.update("delete from guild.channel where id = ?", channelId)
+    dogadjaji.publishEvent(ChannelDeleted(kanal.guildId, channelId))
+    pomeri(kanal.guildId, kanal.position + 1, Int.MAX_VALUE, -1)
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  override fun updateChannel(userId: UUID, channelId: UUID, name: String?, position: Int?): ChannelSummary {
+    val kanal = kanalZaIzmenu(userId, channelId)
+    val novi = kanal.copy(name = name ?: kanal.name, position = position ?: kanal.position)
+    if (novi == kanal) return kanal
+
+    // Pri pomeranju unapred ostali idu mesto unazad, a u suprotnom smeru obrnuto.
+    if (novi.position != kanal.position) {
+      // Pozicije su uzastopne, pa traženo mesto već mora postojati.
+      val postoji = jdbc.queryForList(
+        "select id from guild.channel where guild_id = ? and position = ?", UUID::class.java, kanal.guildId, novi.position,
+      ).isNotEmpty()
+      if (!postoji) throw InvalidChannelPosition()
+      if (novi.position < kanal.position) {
+        pomeri(kanal.guildId, novi.position, kanal.position - 1, 1)
+      } else {
+        pomeri(kanal.guildId, kanal.position + 1, novi.position, -1)
+      }
+    }
+    // Kombinovana izmena daje jednu objavu sa konačnim nazivom i pozicijom.
+    jdbc.update(
+      "update guild.channel set name = ?, position = ?, updated_at = now() where id = ?",
+      novi.name, novi.position, channelId,
+    )
+    dogadjaji.publishEvent(ChannelUpdated(novi.guildId, channelId, novi.name, novi.position))
+    return novi
+  }
+
+  /** Pomera samo zahvaćeni interval. RETURNING daje tačne podatke za objavu svakog promenjenog kanala. */
+  private fun pomeri(guildId: UUID, od: Int, doPozicije: Int, korak: Int) {
+    val promene = jdbc.query(
+      """update guild.channel set position = position + ?, updated_at = now()
+         where guild_id = ? and position between ? and ? returning id, name, position""",
+      { red, _ ->
+        ChannelUpdated(guildId, red.getObject("id", UUID::class.java), red.getString("name"), red.getInt("position"))
+      },
+      korak, guildId, od, doPozicije,
+    )
+    promene.forEach { dogadjaji.publishEvent(it) }
+  }
+
+  /** Prvi upit otkriva zajednicu. Posle čekanja na bravu ponovo čitamo trenutno stanje kanala. */
+  private fun kanalZaIzmenu(userId: UUID, channelId: UUID): ChannelSummary {
+    val g = jdbc.queryForList("select guild_id from guild.channel where id = ?", UUID::class.java, channelId)
+      .singleOrNull() ?: throw ChannelNotFound()
+    if (!zakljucajRedosled(g)) throw ChannelNotFound()
+    if (!resolveForWrite(userId, g, Permission.CHANNEL_MANAGE)) throw Forbidden()
+    return jdbc.query(
+      "select type, name, position from guild.channel where id = ? and guild_id = ?",
+      { red, _ -> ChannelSummary(channelId, g, red.getString("type"), red.getString("name"), red.getInt("position")) },
+      channelId, g,
+    ).singleOrNull() ?: throw ChannelNotFound()
+  }
+
+  // Pravo i stranica koriste isti snimak baze. Posle uklanjanja člana ovaj GET ne može videti nove kanale.
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  override fun listChannels(userId: UUID, guildId: UUID, before: Int?, limit: Int): ChannelPage {
+    require(limit in 1..100 && (before == null || before >= 0))
+    if (!resolve(userId, guildId, Permission.READ)) {
+      if (jdbc.queryForList("select id from guild.guild where id = ?", UUID::class.java, guildId).isEmpty()) {
+        throw GuildNotFound()
+      }
+      throw Forbidden()
+    }
+    // Jedan dodatni red razlikuje punu poslednju stranicu od stranice koja ima nastavak.
+    val redovi = jdbc.query(
+      """select id, type, name, position from guild.channel
+         where guild_id = ? and position > ? order by position limit ?""",
+      { red, _ ->
+        ChannelSummary(
+          red.getObject("id", UUID::class.java), guildId, red.getString("type"), red.getString("name"), red.getInt("position"),
+        )
+      },
+      guildId, before ?: -1, limit + 1,
+    )
+    val stavke = redovi.take(limit)
+    return ChannelPage(stavke, if (redovi.size > limit) stavke.last().position else null)
+  }
+
+  /** Čitanje bez brave za proveru postojanja i određivanje zajednice. */
+  override fun getChannel(channelId: UUID): ChannelResult<ChannelInfo> =
+    jdbc.query(
+      "select guild_id, type, name from guild.channel where id = ?",
+      { red, _ -> ChannelInfo(channelId, red.getObject("guild_id", UUID::class.java), red.getString("type"), red.getString("name")) },
+      channelId,
+    ).singleOrNull()?.let { ChannelResult.Found(it) } ?: ChannelResult.NotFound
+
+  // FOR KEY SHARE zaustavlja brisanje, a dopušta promenu naziva i pozicije (§7.2).
+  @Transactional(propagation = Propagation.MANDATORY)
+  override fun lockChannelForWrite(channelId: UUID): ChannelResult<UUID> =
+    jdbc.queryForList("select guild_id from guild.channel where id = ? for key share", UUID::class.java, channelId)
+      .singleOrNull()?.let { ChannelResult.Found(it) } ?: ChannelResult.NotFound
+
+  @Transactional(propagation = Propagation.MANDATORY)
   override fun create(ownerId: UUID, name: String): CreatedGuild {
     val guildId = noviId()
     jdbc.update("insert into guild.guild (id, name, owner_id) values (?, ?, ?)", guildId, name, ownerId)
@@ -48,13 +181,32 @@ class GuildServis(
       "insert into guild.member_role (guild_id, user_id, role_id) values (?, ?, ?)",
       guildId, ownerId, vlasnik,
     )
-    val kanal = ChannelCreated(guildId, noviId(), "opšte", 0)
+    return CreatedGuild(guildId, dodajKanal(guildId, "opšte", 0).channelId)
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  override fun createChannel(userId: UUID, guildId: UUID, name: String): ChannelSummary {
+    if (!zakljucajRedosled(guildId)) throw GuildNotFound()
+    if (!resolveForWrite(userId, guildId, Permission.CHANNEL_CREATE)) throw Forbidden()
+    val pozicija = jdbc.queryForObject(
+      "select coalesce(max(position), -1) + 1 from guild.channel where guild_id = ?", Int::class.java, guildId,
+    )!!
+    return dodajKanal(guildId, name, pozicija)
+  }
+
+  /** Jedan red zajednice štiti raspored kanala. Uzimamo ga pre člana i pre FK provere. */
+  private fun zakljucajRedosled(guildId: UUID): Boolean =
+    jdbc.queryForList("select id from guild.guild where id = ? for no key update", UUID::class.java, guildId).isNotEmpty()
+
+  /** I početni kanal i naredni kanali nastaju zajedno sa svojom objavom. */
+  private fun dodajKanal(guildId: UUID, name: String, position: Int): ChannelSummary {
+    val kanal = ChannelCreated(guildId, noviId(), name, position)
     jdbc.update(
       "insert into guild.channel (id, guild_id, type, name, position) values (?, ?, 'text', ?, ?)",
       kanal.channelId, guildId, kanal.name, kanal.position,
     )
     dogadjaji.publishEvent(kanal)
-    return CreatedGuild(guildId, kanal.channelId)
+    return ChannelSummary(kanal.channelId, guildId, "text", name, position)
   }
 
   override fun list(userId: UUID, before: UUID?, limit: Int): GuildPage {

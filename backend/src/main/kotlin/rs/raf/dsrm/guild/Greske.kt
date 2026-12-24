@@ -16,3 +16,9 @@ class OwnerCannotLeave : RuntimeException("owner_cannot_leave")
 
 /** Poziv ne postoji, istekao je ili je opozvan, i za već aktivnog člana (§7.2, §9.3) → 410 `invite_invalid`. */
 class InviteInvalid : RuntimeException("invite_invalid")
+
+/** Kanal nije pronađen ili je u međuvremenu obrisan. */
+class ChannelNotFound : RuntimeException("channel_not_found")
+
+/** Tražena pozicija je van rasporeda kanala u ovoj zajednici. */
+class InvalidChannelPosition : RuntimeException("invalid_request")

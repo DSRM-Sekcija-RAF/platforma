@@ -105,6 +105,9 @@ function maxSeq(poruke) {
 async function nadoknadiNove(stanje, kanalId, transport, posao, pauza) {
   const url = `/channels/${kanalId}/messages`;
   for (;;) {
+    // Ovaj GET pokriva sve dotadašnje zahteve za osvežavanje. Novi resync
+    // tokom čekanja traži sledeći GET čak i kad smo dostigli poznati cilj.
+    posao.osvezi = false;
     const preZahteva = posao.cilj;
     const odgovor = await getSaPonavljanjem(
       transport, url, { after_seq: posao.pozicija, limit: LIMIT_NOVIH }, pauza,
@@ -148,11 +151,16 @@ async function ucitajPoslednjuStranu(stanje, kanalId, transport, { pauza } = {})
 // stari snimak nije dovoljan i treba još jedan prolaz. Okvir subscribed
 // sam traži samo nove poruke, do last_seq (§8.3).
 function nadoknadiKanal(stanje, kanalId, transport, { odSeq, cilj, pauza, samoNove = false } = {}) {
+  if (!stanje.kanali[kanalId]) return;
   const mapa = mapaUToku(stanje);
   const aktivan = mapa.get(kanalId);
   if (aktivan) {
     if (cilj !== undefined && cilj > (aktivan.cilj ?? -1)) {
       aktivan.cilj = cilj;
+      aktivan.nove = true;
+    }
+    if (cilj === undefined) {
+      aktivan.osvezi = true;
       aktivan.nove = true;
     }
     if (!samoNove) {
@@ -164,7 +172,7 @@ function nadoknadiKanal(stanje, kanalId, transport, { odSeq, cilj, pauza, samoNo
 
   const posao = {
     pozicija: odSeq ?? stanje.kanali[kanalId].lastSeq ?? 0,
-    cilj, nove: true, doKraja: !samoNove, poslednja: !samoNove,
+    cilj, nove: true, osvezi: false, doKraja: !samoNove, poslednja: !samoNove,
   };
   mapa.set(kanalId, posao);
   posao.obecanje = (async () => {
@@ -174,6 +182,7 @@ function nadoknadiKanal(stanje, kanalId, transport, { odSeq, cilj, pauza, samoNo
           posao.nove = false;
           await nadoknadiNove(stanje, kanalId, transport, posao, pauza);
           if (posao.cilj !== undefined && posao.pozicija >= posao.cilj) posao.nove = false;
+          if (posao.osvezi) posao.nove = true;
         } else {
           posao.poslednja = false;
           await ucitajPoslednjuStranu(stanje, kanalId, transport, { pauza });

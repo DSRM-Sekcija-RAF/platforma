@@ -15,3 +15,10 @@ pre popravke ostavio deset poruka van istorije. Sada proverava svih 63
 brojeva i redosled upita. S16 dodaje skokove tokom osvežavanja poslednje
 strane, a S17 prazan odgovor na raniji zahtev. Testovi kontrolišu redosled
 odgovora bez vremenskih pretpostavki. Povezivanje sa serverom ostaje za T16.
+
+Nezavisni pregled je dodao dva scenarija. Ako server samo zatraži novu
+sinhronizaciju ili se veza obnovi, cilj nije poznat. S18 je u četiri
+kombinacije gubio poruke 4–13. Sada sledeći upit čita dalje od poslednjeg
+REST kursora, čak i kada je raniji cilj dostignut. S19 je dobijao grešku
+pri čitanju uklonjenog kanala. Takav kanal se sada preskače, a ostale
+pretplate se obrađuju do kraja.

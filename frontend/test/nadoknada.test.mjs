@@ -687,3 +687,49 @@ test('S17 · prazan odgovor starog resync-a ne gubi novi cilj iz WS-a', async ()
     { after_seq: 1, limit: 100 }, { after_seq: 1, limit: 100 }, { limit: 50 },
   ]);
 });
+
+for (const faza of ['nove', 'poslednja']) {
+  for (const okidac of ['resync', 'povezivanje']) {
+    test(`S18 · ${okidac} tokom faze ${faza} traži promene i bez poznatog cilja`, async () => {
+      const stanje = napraviStanje([['C', napraviKanal(1, 1)]]);
+      let krenuo, pusti;
+      const signal = new Promise(resolve => { krenuo = resolve; });
+      const cekanje = new Promise(resolve => { pusti = resolve; });
+      const upiti = [];
+      const transport = {
+        async get(_url, q) {
+          upiti.push(q);
+          const red = upiti.length;
+          if (red === (faza === 'nove' ? 1 : 2)) {
+            krenuo();
+            await cekanje;
+          }
+          if (q.after_seq === 1) return { poruke: opseg(2, 3) };
+          if (q.after_seq === 3) return { poruke: opseg(4, 63) };
+          return { poruke: opseg(14, 63) };
+        },
+      };
+      const a = primiOkvir(stanje, wsPosted('C', 3), transport);
+      await signal;
+      const b = okidac === 'resync'
+        ? primiOkvir(stanje, { type: 'resync' }, transport)
+        : naPonovnoPovezivanje(stanje, transport);
+      pusti();
+      await Promise.all([a, b]);
+      assert.deepEqual(seqeviSortirano(stanje.kanali.C), opseg(1, 63).map(p => p.seq));
+      assert.equal(stanje.kanali.C.lastSeq, 63);
+      assert.deepEqual(upiti.filter(q => q.after_seq !== undefined).map(q => q.after_seq), [1, 3]);
+      assert.deepEqual(upiti.at(-1), { limit: 50 });
+    });
+  }
+}
+
+test('S19 · odjava sa sledećeg kanala ne sprečava nadoknadu ostalih', async () => {
+  const stanje = napraviStanje(['A', 'B', 'C'].map(id => [id, napraviKanal(1, 1)]));
+  const transport = napraviTransport(Array.from({ length: 4 }, () => ({ poruke: [] })));
+  const obrada = naPonovnoPovezivanje(stanje, transport);
+  delete stanje.kanali.B;
+  await obrada;
+  assert.deepEqual(transport.zapis.map(q => q.url), ['A', 'A', 'C', 'C'].map(id => '/channels/' + id + '/messages'));
+  assert.equal(stanje.kanali.B, undefined);
+});

@@ -197,8 +197,41 @@ Flyway primenjuje migracije automatski pri svakom startu aplikacije i u testovim
 - Mesto: `src/main/resources/db/migration/<šema>/V<broj>__<opis>.sql` (§4.4). Između broja i opisa idu dve donje crte; pogrešno ime ruši start (`Invalid versioned migration name format`), umesto da se migracija tiho preskoči.
 - `V1` pravi prazne šeme `auth`, `users`, `guild`, `message`, `file` i `platform` (T01). Tvoja migracija ne pravi šemu.
 - Broj verzije je zajednički za ceo backend: dva fajla ne smeju imati isti broj, ni u različitim folderima (aplikacija tada ne startuje: `Found more than one migration with version …`). Ako tiket ima migracije za dve šeme, drugi fajl dobija podverziju, npr. `auth/V2__…sql` i `users/V2_1__…sql` (verzija 2.1).
-- Prve SQL kartice imaju različite verzije: `V2` i `V3` T06a (spojeno, [#68](https://github.com/DSRM-Sekcija-RAF/platforma/pull/68)), `V4` T17a ([#43](https://github.com/DSRM-Sekcija-RAF/platforma/issues/43#issuecomment-7489705274)), `V5` T12a ([#32](https://github.com/DSRM-Sekcija-RAF/platforma/issues/32#issuecomment-7491572894)), `V9` T04 (šema `platform`, [#18](https://github.com/DSRM-Sekcija-RAF/platforma/issues/18)). Spajaju se rastućim redom ([raspored](../docs/roadmap-mvp.md), „Dogovor na početku prve sesije”). Ako ranija migracija kasni, kasnija može da se spoji prva; zakašnjela tada pre svog prvog spajanja dobija sledeću slobodnu verziju. Verzija niža od već primenjene ruši start nad postojećom bazom (`Detected resolved migration not applied to database`), a testovi to ne vide jer uvek kreću od prazne baze.
+- Prve SQL kartice imaju različite verzije: `V2` i `V3` T06a (spojeno, [#68](https://github.com/DSRM-Sekcija-RAF/platforma/pull/68)), `V4` T17a ([#43](https://github.com/DSRM-Sekcija-RAF/platforma/issues/43#issuecomment-7489705274)), `V5` T12a ([#32](https://github.com/DSRM-Sekcija-RAF/platforma/issues/32#issuecomment-7491572894)), `V9` T04 (šema `platform`, [#18](https://github.com/DSRM-Sekcija-RAF/platforma/issues/18)). Spajaju se rastućim redom ([raspored](../docs/roadmap-mvp.md), „Dogovor na početku prve sesije”). Ako ranija migracija kasni, kasnija može da se spoji prva; zakašnjela tada pre svog prvog spajanja dobija sledeću slobodnu verziju. Verzija niža od već primenjene ruši start nad postojećom bazom (`Detected resolved migration not applied to database`), a pokretanje nad praznom bazom to ne otkriva.
 - Primenjena migracija se ne menja. Ispravka ide kao nova migracija.
+
+### Jednokratna nadogradnja sa main 0110b6d (T01, T13a, T19a)
+
+Prazne baze i baze koje već imaju V6 pokreću se uobičajeno. Izdanje
+`0110b6d` ima V7 i V8, ali nema V6 za `message.read_state`. Pri prelasku
+na verziju sa V6 i V9–V13 redovan start takve baze prijavljuje
+`Detected resolved migration not applied to database: 6`.
+
+1. Zaustavi aplikaciju, sačuvaj rezervnu kopiju i proveri istoriju na ciljnoj bazi.
+
+   ```sql
+   SELECT version, script, success FROM flyway_schema_history ORDER BY installed_rank;
+   SELECT to_regclass('message.read_state');
+   ```
+
+   Nastavi samo za uspešne V1, V2, V3, V4, V5, V7, V8 tim redom i nepostojeću
+   tabelu (NULL). Za drugu istoriju proveri uzrok sa timom. Ne menjaj stare
+   skripte, istoriju ni volumen baze.
+2. Iz `backend/` sa istim podešavanjima baze i JWT ključeva kao za redovan
+   start, samo jednom pokreni `./gradlew bootRun --args='--spring.flyway.out-of-order=true'`
+   (PowerShell koristi `.\gradlew.bat` umesto `./gradlew`). Ako već prosleđuješ
+   argumente aplikaciji, dodaj opciju u isti `--args`. Opcija dozvoljava sve
+   zaostale verzije, zato je važna prethodna provera i ne treba je trajno uključiti.
+   V6 zavisi od V5, a V7 i V8 se odnose na drugu šemu.
+3. Posle uspešnog starta ponovi upite. Očekuj jednu uspešnu V6 posle V8,
+   potom V9 do V13 i tabelu `message.read_state`. Proveri ranije podatke.
+   Zaustavi aplikaciju i pokreni je redovno, bez dodatne opcije.
+   Ako provera ne uspe, obustavi nadogradnju i sačuvaj log za analizu.
+
+Regresiona provera na PostgreSQL-u 18 uz Docker iz `backend/` je
+`./gradlew test --rerun --tests '*NadogradnjaSaMainTest'`. Test pravi tačnu
+kombinaciju skripti starog izdanja, potvrđuje pad redovnog pokušaja i
+proverava jednokratnu nadogradnju i sledeći start sa sačuvanim stanjem kanala.
 
 ### Provera pred spajanje migracije
 

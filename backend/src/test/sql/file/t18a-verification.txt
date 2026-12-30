@@ -1,0 +1,32 @@
+Izvod ponovljene provere T18a (issue #45), kontejner dsrm-t18a (PostgreSQL 18,
+WSL Docker Engine); komanda: bash backend/src/test/sql/file/run-t18a.sh
+
+== Prazna baza t18a_test
+NOTICE:  database "t18a_test" does not exist, skipping
+== Pre migracija (baseline): svi testovi moraju pasti na čuvaru
+ERROR:  Missing file.upload; apply the T18a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+exit=3
+ERROR:  Missing file.upload; apply the T18a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+exit=3
+ERROR:  Missing file.upload; apply the T18a migration first
+CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+exit=3
+== Migracija V14__upload.sql
+== Scenariji 1 i 3: glavni tok i istek
+NOTICE:  PASS scenario 1: upis pamti podatke, prelaz uspeva tačno jednom
+NOTICE:  PASS scenario 3: istek čuva razlog i MIME tip
+== Scenario 2: priprema pending reda
+== Scenario 2: deset paralelnih sesija pokušava isti uslovni prelaz
+== Scenario 2: provera ishoda
+NOTICE:  PASS scenario 2: od deset uslovnih upisa tačno jedan prelaz
+== Sve provere T18a prolaze.
+
+Scenariji (docs/razumljivi-testovi.md — najmanji skup primera):
+  1. glavni tok: INSERT početka pamti podatke; uslovni prelaz pending →
+     verifying menja tačno 1 red, ponovljen menja 0;
+  2. jedan kontrolisan ogled: deset istovremenih sesija pokušava isti
+     uslovni prelaz nad jednim pending redom — tačno jedan uspeh;
+  3. istek: red sa rokom u prošlosti ne prelazi u verifying; istek se
+     evidentira (expired + deadline_exceeded) i čuva MIME tip.

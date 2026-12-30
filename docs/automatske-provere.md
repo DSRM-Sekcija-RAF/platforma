@@ -18,7 +18,7 @@ Na kartici **Checks** očekuju se svi poslovi iz tabele:
 | `gitleaks` | gitleaks 8.30.1 nad celom git istorijom rezultata spajanja, uključujući ono što je upisano pri razrešavanju konflikta (`--remerge-diff`): pada ako nađe ključ, lozinku ili token. Pada i ako PR doda `.gitleaks.toml` ili `.gitleaksignore`, jer bi oni iz samog PR-a mogli da utišaju nalaz | vidi [ispod](#gitleaks-lokalno) |
 | `zavrsna-provera` | testove pomoćnih skripti, uz proveru da workflow, `needs`, `OCEKIVANI` i ova tabela navode iste poslove, pa proveru da su svi poslovi iznad izvršeni i uspešni | `npm ci --prefix .github/scripts`, pa `node --test .github/scripts/provere.test.mjs` |
 
-`zavrsna-provera` pada ako bilo koji očekivani posao padne, bude preskočen (`skipped`), otkazan ili izostane. Lokalne komande pokreći iz korena repozitorijuma. Backend i `sql-t17a` traže upaljen Docker; `sql-t06a` i `sql-t12a` rade i sa lokalnim PostgreSQL-om ([backend uputstvo](../backend/README.md)).
+`zavrsna-provera` pada ako bilo koji očekivani posao padne, bude preskočen (`skipped`), otkazan ili izostane. Lokalne komande pokreći iz korena repozitorijuma. Backend, `sql-t17a` i `sql-t18a` traže upaljen Docker; `sql-t06a` i `sql-t12a` rade i sa lokalnim PostgreSQL-om ([backend uputstvo](../backend/README.md)).
 
 ## Kako se čita rezultat
 

@@ -158,6 +158,27 @@ jobs:
       - name: T17a SQL testovi (backend/src/test/sql/file/run-t17a.sh)
         run: bash backend/src/test/sql/file/run-t17a.sh
 
+  sql-t18a:
+    name: sql-t18a
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # Skript T18a šalje SQL kroz docker exec u kontejner dsrm-t18a, kao u njegovom uputstvu
+      # (komentar u backend/src/test/sql/file/run-t18a.sh).
+      - name: PostgreSQL 18 u kontejneru dsrm-t18a
+        run: |
+          docker run --name dsrm-t18a -e POSTGRES_PASSWORD=lokalni-test -d postgres:18
+          # Privremeni server pri inicijalizaciji sluša samo na unix socket-u; spremna baza sluša i na TCP-u.
+          for _ in $(seq 1 30); do
+            docker exec dsrm-t18a pg_isready -q -h 127.0.0.1 -U postgres && exit 0
+            sleep 2
+          done
+          docker logs dsrm-t18a
+          exit 1
+      - name: T18a SQL testovi (backend/src/test/sql/file/run-t18a.sh)
+        run: bash backend/src/test/sql/file/run-t18a.sh
+
   sql-t12a:
     name: sql-t12a
     runs-on: ubuntu-latest
@@ -207,7 +228,7 @@ jobs:
     name: zavrsna-provera
     # Izvršava se i kad neki posao padne ili bude preskočen, da bi to prijavila kao pad.
     if: always()
-    needs: [backend, frontend, rustfs-t05a, sql-t06a, sql-t17a, sql-t12a, gitleaks]
+    needs: [backend, frontend, rustfs-t05a, sql-t06a, sql-t17a, sql-t18a, sql-t12a, gitleaks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # actions: read samo za čitanje spiska poslova ovog izvršavanja (korak ispod).
@@ -238,7 +259,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           # Isti spisak kao u needs iznad i u docs/automatske-provere.md (proverava ga provere.test.mjs).
-          OCEKIVANI: backend frontend rustfs-t05a sql-t06a sql-t17a sql-t12a gitleaks
+          OCEKIVANI: backend frontend rustfs-t05a sql-t06a sql-t17a sql-t18a sql-t12a gitleaks
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}

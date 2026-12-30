@@ -30,6 +30,8 @@ bash backend/src/test/sql/file/run-t17a.sh
 docker rm -f dsrm-t17a
 ```
 
+**T18a SQL testovi** — pokreni iz korena repozitorijuma u Bash-u: `bash backend/src/test/sql/file/run-t18a.sh`. Preduslovi su opisani na početku [skripta](src/test/sql/file/run-t18a.sh). Isti skript pokreće posao `sql-t18a` u CI-ju: kontejner `dsrm-t18a` bez objavljenog porta (skript radi preko `docker exec`), čekanje da baza primi veze i skript; lokalno na kraju obriši kontejner (`docker rm -f dsrm-t18a`). Skript prvo pokreće testove bez migracije (baseline pad na čuvaru), pa primenjuje `V14` i pokreće tri scenario. Pogledaj [izlaz ponovljene provere pre i posle migracije](src/test/sql/file/t18a-verification.txt).
+
 **T12a SQL testovi** — pokreni iz korena repozitorijuma u Bash-u, uz lokalni PostgreSQL 15+ (provereno na 18.7) i `psql`. Skript koristi port `55439`, pravi privremenu bazu i briše je posle sebe:
 
 ```bash
